@@ -164,13 +164,15 @@ func ExampleSend() {
 		err := metacapi.Send(ctx, order)
 		var refused *metacapi.EventError
 		var graph *metacapi.GraphError
-		var listener *metacapi.DispatchError
+		// Only a DispatchError on its own means every event was sent. Joined with another
+		// error, a later request failed.
+		listener, sent := err.(*metacapi.DispatchError)
 		switch {
 		case err == nil:
+		case sent:
+			slog.WarnContext(ctx, "the events were sent, but a listener failed", "err", listener.Err)
 		case errors.As(err, &refused):
 			return fmt.Errorf("event %d is invalid: %s", refused.Index, refused.Reason)
-		case errors.As(err, &listener):
-			slog.WarnContext(ctx, "the events were sent, but a listener failed", "err", listener.Err)
 		case errors.As(err, &graph) && graph.Throttled():
 			return fmt.Errorf("rate limited, try again later (after %s): %w", graph.RetryAfter, err)
 		case errors.As(err, &graph) && graph.Retryable():

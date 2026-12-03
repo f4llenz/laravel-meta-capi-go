@@ -244,7 +244,9 @@ A consent cookie that a `web` route sets is encrypted, and the function cannot r
 every event carries the proxy's address.
 
 **Cached pages.** A page response that creates `_fbp` carries a `Set-Cookie` header. If a shared
-cache stores HTML pages, exclude such responses or set `META_CAPI_CAPTURE=false`.
+cache stores HTML pages, exclude such responses from the cache. `META_CAPI_CAPTURE=false` removes
+the middleware, so `BrowserOf` is then empty: use it only when your handlers fill `SourceURL`,
+`User.UserAgent` and the other browser fields of website events themselves.
 
 **Website events without a user agent.** A website event needs `User.UserAgent`. With consent
 refused, `BrowserOf` is empty and such an event fails the checks. Do not send it.
@@ -349,7 +351,9 @@ laravel.Listen(func(ctx context.Context, e metacapi.Sent) error {
 
 A listener can run more than once for the same events, so make it idempotent. Its error never
 changes a delivery: the job reports it and succeeds, and `Send` returns a `*metacapi.DispatchError`
-that says the events were sent.
+that says the events were sent. When a later request of the same `Send` call fails, `Send` returns
+that error joined with the `*metacapi.DispatchError`: check for a `*metacapi.DispatchError` on its own
+(`err.(*metacapi.DispatchError)`), not with `errors.As`, before you treat the call as sent.
 
 ## Testing
 
