@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"time"
@@ -65,7 +66,8 @@ type Package struct{ configure []func(cfg *Config) }
 // Client is the package's service in one application.
 type Client struct {
 	cfg      Config
-	endpoint string // the Graph API's origin
+	endpoint string       // the Graph API's origin
+	random   func() int64 // the random part of a new _fbp, 0 to 2147483647
 }
 
 // New returns the package. Each configure function changes the settings read from the environment.
@@ -108,8 +110,12 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	if cfg.PixelID == "" && cfg.AccessToken == "" {
 		cfg.Enabled = false
 	}
-	app.Services(&Client{cfg: cfg, endpoint: "https://graph.facebook.com"})
+	app.Services(&Client{cfg: cfg, endpoint: "https://graph.facebook.com", random: func() int64 { return rand.Int64N(1 << 31) }})
 	app.Jobs(SendEvents{})
+	if cfg.Capture {
+		// The middleware value is empty: it reads the settings of the request's application.
+		app.Middleware(func(m *laravel.Middleware) { m.Global.Append(capture{}) })
+	}
 	return nil
 }
 
