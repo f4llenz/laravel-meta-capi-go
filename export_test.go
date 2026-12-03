@@ -15,6 +15,14 @@ var (
 	MessageSize = messageSize
 )
 
+// SetEndpoint points one application's client at another origin, such as a loopback server.
+func SetEndpoint(c *Client, endpoint string) { c.endpoint = endpoint }
+
+// Class names the class of an error: throttle, retry or permanent.
+func Class(err error) string {
+	return [...]string{classPermanent: "permanent", classRetry: "retry", classThrottle: "throttle"}[classOf(err)]
+}
+
 // Prepared is one event as Send and Queue hand it on.
 type Prepared struct {
 	Event   Event

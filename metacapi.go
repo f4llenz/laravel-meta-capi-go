@@ -64,7 +64,8 @@ type Package struct{ configure []func(cfg *Config) }
 
 // Client is the package's service in one application.
 type Client struct {
-	cfg Config
+	cfg      Config
+	endpoint string // the Graph API's origin
 }
 
 // New returns the package. Each configure function changes the settings read from the environment.
@@ -107,7 +108,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	if cfg.PixelID == "" && cfg.AccessToken == "" {
 		cfg.Enabled = false
 	}
-	app.Services(&Client{cfg: cfg})
+	app.Services(&Client{cfg: cfg, endpoint: "https://graph.facebook.com"})
 	return nil
 }
 

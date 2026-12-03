@@ -1,9 +1,11 @@
 package metacapi_test
 
 import (
+	"encoding/json/v2"
 	"testing"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
 
@@ -47,4 +49,58 @@ func validEvent() metacapi.Event {
 			UserAgent: "Mozilla/5.0 (test)",
 		},
 	}
+}
+
+// graphURL matches every request to the Graph API.
+const graphURL = "graph.facebook.com/*"
+
+// ok answers a request as Meta does when it accepts n events.
+func ok(n int) httpclienttest.Response {
+	return httpclienttest.JSON(map[string]any{"events_received": n, "messages": []string{}, "fbtrace_id": "trace-ok"})
+}
+
+// received answers every request as accepted, with the number of events it carried.
+var received = httpclienttest.AnswerFunc(func(req *httpclienttest.Request) httpclienttest.Answer {
+	return ok(len(wireEvents(req)))
+})
+
+// graphError answers with Meta's error object for code.
+func graphError(status, code int) httpclienttest.Response {
+	return httpclienttest.JSON(map[string]any{"error": map[string]any{
+		"message": "Invalid parameter", "type": "OAuthException", "code": code, "fbtrace_id": "trace-err",
+	}}).WithStatus(status)
+}
+
+// wireEvents returns the events of a request's data field.
+func wireEvents(req *httpclienttest.Request) []map[string]any {
+	data, _ := req.Data()["data"].(string)
+	var events []map[string]any
+	_ = json.Unmarshal([]byte(data), &events)
+	return events
+}
+
+// sentIDs returns the event IDs of each request f recorded, one list per request.
+func sentIDs(f *httpclienttest.Fake) [][]string {
+	var out [][]string
+	for _, req := range f.Sent() {
+		var ids []string
+		for _, e := range wireEvents(req) {
+			id, _ := e["event_id"].(string)
+			ids = append(ids, id)
+		}
+		out = append(out, ids)
+	}
+	return out
+}
+
+// listen adds listeners to the application.
+func listen(listeners ...laravel.Listener) laraveltest.Option {
+	return laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+		options.Listeners = append(options.Listeners, listeners...)
+	})
+}
+
+// httpDefaults sets the application's own HTTP client options.
+func httpDefaults(change func(c *httpclient.Client) *httpclient.Client) laraveltest.Option {
+	return laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) { options.HTTP = change })
 }
