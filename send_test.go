@@ -3,6 +3,7 @@ package metacapi_test
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,7 +15,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
@@ -314,6 +314,8 @@ func TestRetryAfter(t *testing.T) {
 		{"words", httpclienttest.Status(503), "soon", 0},
 		{"date in the past", httpclienttest.Status(503), httpDate(-time.Minute), 0},
 		{"absent", httpclienttest.Status(503), "", 0},
+		{"too large for a duration", httpclienttest.Status(429), "18446744073709551615", time.Duration(math.MaxInt64/int64(time.Second)) * time.Second},
+		{"too large for a number", httpclienttest.Status(429), "99999999999999999999", 0},
 		{"permanent answer", graphError(400, 100), "120", 0},
 		{"permanent 404", httpclienttest.Status(404), "120", 0},
 	}
@@ -541,14 +543,8 @@ func TestFailingListener(t *testing.T) {
 func TestSendInsideTransaction(t *testing.T) {
 	t.Parallel()
 	l := &failingListener{err: errors.New("listener failed")}
-	cfg := laraveltest.Config()
-	cfg.Database.URL = "sqlite::memory:"
-	client := laraveltest.New(t, laravel.Options{
-		Config:   cfg,
-		Drivers:  []db.Driver{sqlite.Driver},
-		Packages: []laravel.Package{metacapi.New()},
-	}, laraveltest.RefreshDatabase, laraveltest.Env(credentials), listen(l.listener()))
-	httpclienttest.New(client).PreventStrayRequests().Respond(graphURL, received)
+	client, fake := databaseApp(t, metacapi.New(), listen(l.listener()))
+	fake.Respond(graphURL, received)
 
 	var inside error
 	_ = db.Transaction(client.Context(), func(ctx context.Context) error {

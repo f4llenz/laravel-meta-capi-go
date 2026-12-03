@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/event"
 	"go.laravel.com/httpclient"
+	"go.laravel.com/queue"
 )
 
 // Send posts the events to Meta now, in requests of at most BatchSize events and 768 KiB. It
@@ -58,6 +59,39 @@ func Send(ctx context.Context, events ...Event) error {
 		return &DispatchError{Err: listeners}
 	}
 	return nil
+}
+
+// Queue checks the events and pushes them onto the queue, one SendEvents job for each run of at
+// most BatchSize events and 768 KiB. The job holds the hashed wire objects; the access token and
+// the test event code are read when it runs. An invalid event is an *EventError and nothing is
+// queued. While sending is disabled, Queue checks the events and queues nothing.
+//
+// An event without an ID gets one for this call only: a caller that may repeat a call after an
+// error sets Event.ID itself, so that Meta drops the events it already received.
+//
+// Inside a database transaction the framework pushes the jobs after the commit.
+func Queue(ctx context.Context, events ...Event) error {
+	cfg := From(ctx).Config()
+	ps, err := prepare(ctx, events)
+	if err != nil || !cfg.Enabled || len(ps) == 0 {
+		return err
+	}
+	if cfg.Connection != "" {
+		if err := queue.From(ctx).CheckConnection(cfg.Connection); err != nil {
+			return fmt.Errorf("metacapi: the queue connection (META_CAPI_QUEUE_CONNECTION) %q can't be used: %w", cfg.Connection, err)
+		}
+	}
+	options := queue.Options{Tries: cfg.Tries, Backoff: cfg.Backoff}
+	var jobs []any
+	for _, chunk := range chunks(ps, cfg.BatchSize) {
+		job := SendEvents{Events: make([]QueuedEvent, len(chunk)), Options: options}
+		for i, p := range chunk {
+			job.Events[i] = QueuedEvent{ID: p.event.ID, Expires: p.expires, Data: p.data}
+		}
+		jobs = append(jobs, job)
+	}
+	_, err = queue.OnConnection(cfg.Connection).OnQueue(cfg.Queue).Bulk(ctx, jobs...)
+	return err
 }
 
 // chunks splits ps into runs of at most size events and maxMessageSize bytes.

@@ -109,6 +109,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		cfg.Enabled = false
 	}
 	app.Services(&Client{cfg: cfg, endpoint: "https://graph.facebook.com"})
+	app.Jobs(SendEvents{})
 	return nil
 }
 

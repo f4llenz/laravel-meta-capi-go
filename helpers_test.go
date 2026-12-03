@@ -1,13 +1,17 @@
 package metacapi_test
 
 import (
+	"context"
 	"encoding/json/v2"
 	"testing"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
 
 	metacapi "github.com/f4llenz/laravel-meta-capi-go"
 )
@@ -103,4 +107,28 @@ func listen(listeners ...laravel.Listener) laraveltest.Option {
 // httpDefaults sets the application's own HTTP client options.
 func httpDefaults(change func(c *httpclient.Client) *httpclient.Client) laraveltest.Option {
 	return laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) { options.HTTP = change })
+}
+
+// queueTables creates the database queue's tables.
+var queueTables = db.Migration{Name: "2026_12_03_000000_create_queue_tables", Run: func(ctx context.Context) error { return queue.CreateTables(ctx) }}
+
+// workerApp boots an application with credentials on a fresh SQLite database whose default
+// queue connection is the database (one that delays jobs), with the HTTP fake.
+func workerApp(t testing.TB, pkg *metacapi.Package, with ...laraveltest.Option) (*laraveltest.Client, *httpclienttest.Fake) {
+	t.Helper()
+	return databaseApp(t, pkg, append([]laraveltest.Option{laraveltest.Queue("database")}, with...)...)
+}
+
+// databaseApp is workerApp without the choice of queue connection: the default stays sync.
+func databaseApp(t testing.TB, pkg *metacapi.Package, with ...laraveltest.Option) (*laraveltest.Client, *httpclienttest.Fake) {
+	t.Helper()
+	cfg := laraveltest.Config()
+	cfg.Database.URL = "sqlite::memory:"
+	client := laraveltest.New(t, laravel.Options{
+		Config:     cfg,
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: []db.Migration{queueTables},
+		Packages:   []laravel.Package{pkg},
+	}, append([]laraveltest.Option{laraveltest.RefreshDatabase, laraveltest.Env(credentials)}, with...)...)
+	return client, httpclienttest.New(client).PreventStrayRequests()
 }

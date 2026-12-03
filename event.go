@@ -360,7 +360,7 @@ func encode(e Event, now time.Time) (p prepared, reason string) {
 		return p, fmt.Sprintf("it can't be encoded as JSON: %v", err)
 	}
 	expires := e.Time.Add(maxAge(e.ActionSource)).Unix()
-	element, err := json.Marshal(queueElement{ID: e.ID, Expires: expires, Data: data}, json.Deterministic(true))
+	element, err := json.Marshal(QueuedEvent{ID: e.ID, Expires: expires, Data: data}, json.Deterministic(true))
 	if err != nil {
 		return p, fmt.Sprintf("it can't be encoded as JSON: %v", err)
 	}
@@ -369,13 +369,6 @@ func encode(e Event, now time.Time) (p prepared, reason string) {
 		return p, fmt.Sprintf("it takes %d bytes in a queue message, more than the %d one request may carry", size, maxMessageSize)
 	}
 	return prepared{event: e, data: data, expires: expires, size: size}, ""
-}
-
-// queueElement is the form of an event inside a queued job.
-type queueElement struct {
-	ID      string
-	Expires int64
-	Data    jsontext.Value
 }
 
 // messageSize is the size of an element of a queued job in a queue message: its JSON, one more
