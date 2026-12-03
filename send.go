@@ -33,7 +33,7 @@ func Send(ctx context.Context, events ...Event) error {
 	c := From(ctx)
 	cfg := c.Config()
 	ps, err := prepare(ctx, events)
-	if err != nil || !cfg.Enabled {
+	if err != nil || c.recorded(ps, false) || !cfg.Enabled {
 		return err
 	}
 	var listeners error
@@ -71,9 +71,10 @@ func Send(ctx context.Context, events ...Event) error {
 //
 // Inside a database transaction the framework pushes the jobs after the commit.
 func Queue(ctx context.Context, events ...Event) error {
-	cfg := From(ctx).Config()
+	c := From(ctx)
+	cfg := c.Config()
 	ps, err := prepare(ctx, events)
-	if err != nil || !cfg.Enabled || len(ps) == 0 {
+	if err != nil || c.recorded(ps, true) || !cfg.Enabled || len(ps) == 0 {
 		return err
 	}
 	if cfg.Connection != "" {
@@ -92,6 +93,20 @@ func Queue(ctx context.Context, events ...Event) error {
 	}
 	_, err = queue.OnConnection(cfg.Connection).OnQueue(cfg.Queue).Bulk(ctx, jobs...)
 	return err
+}
+
+// recorded hands the events to the installed recorder, if any, and reports whether it did.
+func (c *Client) recorded(ps []prepared, queued bool) bool {
+	rec := c.recorder()
+	if rec == nil {
+		return false
+	}
+	events := make([]Event, len(ps))
+	for i, p := range ps {
+		events[i] = p.event
+	}
+	rec.Record(events, queued)
+	return true
 }
 
 // chunks splits ps into runs of at most size events and maxMessageSize bytes.

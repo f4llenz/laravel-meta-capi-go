@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 
 	laravel "go.laravel.com"
@@ -68,6 +69,33 @@ type Client struct {
 	cfg      Config
 	endpoint string       // the Graph API's origin
 	random   func() int64 // the random part of a new _fbp, 0 to 2147483647
+
+	mu  sync.Mutex
+	rec Recorder
+}
+
+// Recorder receives the events of Send and Queue instead of Meta. It is the hook metacapitest
+// uses.
+type Recorder interface {
+	Record(events []Event, queued bool)
+}
+
+// Fake installs r for this application: Send and Queue check and copy their events, hand them to
+// r, and send nothing. It reports false when a recorder is already installed.
+func (c *Client) Fake(r Recorder) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rec != nil {
+		return false
+	}
+	c.rec = r
+	return true
+}
+
+func (c *Client) recorder() Recorder {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rec
 }
 
 // New returns the package. Each configure function changes the settings read from the environment.
@@ -112,6 +140,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	app.Services(&Client{cfg: cfg, endpoint: "https://graph.facebook.com", random: func() int64 { return rand.Int64N(1 << 31) }})
 	app.Jobs(SendEvents{})
+	app.Commands(testCommand{})
 	if cfg.Capture {
 		// The middleware value is empty: it reads the settings of the request's application.
 		app.Middleware(func(m *laravel.Middleware) { m.Global.Append(capture{}) })
