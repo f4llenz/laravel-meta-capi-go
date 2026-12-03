@@ -1,0 +1,3552 @@
+{
+ "schema": "meta-capi-normalization-vectors/2",
+ "description": "Test vectors for Meta Conversions API user data: normalization and SHA-256 of the eleven hashed user_data fields, and the _fbp / _fbc cookie rules. Language-neutral; every implementation that loads this file must produce the same values.",
+ "generated": "2026-12-03",
+ "how_to_read": {
+  "pii": "One case per entry. `field` is the user_data key. Normalize(field, input) must equal `normalized` (null: nothing to send). The value put in user_data must equal `wire` (null: the field is left out). kind=normalize: wire = sha256 = lowercase hex SHA-256 of the UTF-8 bytes of `normalized`. kind=prehashed: the trimmed input already is a hash; it is sent as `wire` and not hashed again; `normalized` and `sha256` are null. kind=drop: the value cannot be normalized; nothing is sent.",
+  "others": "Present when a named authority gives another result for the same input (see `authorities`). In a PII case each entry has `normalized` and `sha256` (null: that authority sends nothing); an entry with `wire` gives what that authority puts in user_data when that is not the digest of our normalized value (a `wire` without `normalized` means it sends the input as it is); in a cookie case it has `fbc`, the value that authority sends without its appendix, and where they differ `cookie_domain` and `subdomain_index`. `follows` says which side the expected value agrees with: sdk (both builder packages), sdk-node or sdk-php (that package, where the two differ), or neither when the value is dropped because the builder's result is a guess.",
+  "tables": "The lookup tables behind st, country and ge. For every key k of tables.st, Normalize(st, k) must equal its value; the same for tables.country. For every word w of tables.ge.m, Normalize(ge, w) must equal m; the same for f. An implementation's own tables must hold exactly these entries.",
+  "cookies": "One request per entry: `host` is the Host header, `query` the raw query string, `referer` the Referer header or null, `cookies` the request's _fbc and _fbp values, `now_ms` the clock in Unix milliseconds. `expect.fbc` and `expect.fbp` are the values to send with events (null: none). A value given as `fbp_pattern` or `value_pattern` is a regular expression because the last segment is random. `expect.set` lists the cookies to write, in order, each with Path=/, the given Domain (null: no Domain attribute) and Max-Age in seconds; an empty list means no cookie is written.",
+  "authorities": "sdk: Meta's parameter builder, the Node and the PHP package giving the same result. sdk-node, sdk-php: one of the two packages, where they differ. sdk-php-no-resolver: the PHP package constructed without a public-suffix resolver, shown in one cookie case; every other PHP result in the cookie cases was produced with a resolver that returns the registrable domain. docs-example, docs-rule, docs-csv: the documentation page (an example on it, its written rule as we read it, the CSV it links). Every sdk* value was produced by running that package at the commit in `sources`.",
+  "deviations": "Where the expected value differs from the builder on purpose it is listed under `deviations` and the case carries the builder's result under `others`.",
+  "dates": "The date-of-birth rule accepts years from 1800 to the current UTC year plus one. No case here is near that bound."
+ },
+ "rules": {
+  "whitespace": "The code points JavaScript's \\s matches: U+0009-000D, U+0020, U+00A0, U+1680, U+2000-200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF. U+0085 is not whitespace. Trim removes whitespace at both ends.",
+  "lowercase": "Unicode full lowercase without locale rules, as JavaScript's toLowerCase(): U+0130 becomes i + U+0307, and a capital sigma at the end of a word becomes final sigma. Known difference, not covered by a case: a library that looks back over a bounded number of ignorable code points to find the end of a word (Go's golang.org/x/text/cases looks back 30) gives a final sigma where JavaScript does not when a sigma is followed by a longer run of combining marks and then a letter.",
+  "unicode_normalization": "None. Input is hashed in the form it arrives in.",
+  "prehashed": "Checked before any field rule, on the trimmed value, as the parameter builder does (both packages). A value of exactly 64 or 32 hexadecimal characters, either case, is a hash: it is sent lowercased. Otherwise, if the value has a dot, split it at the last dot: when the part after it is one of AQ, Ag, Aw, BA, BQ, Bg or is exactly eight code points long (any characters), and the part before it is such a hash, the value was hashed by a parameter builder and is sent unchanged (trimmed, case kept). The length is counted in code points, as the PHP package does; the Node package counts UTF-16 units, so the two differ when the part after the dot has characters outside the BMP. Anything else goes through the field rule. Meta's PHP business SDK has an older test of its own (Util::isHashed: 64 hexadecimal characters of either case, or 32 lowercase ones); this file follows the builder.",
+  "em": "Lowercase, trim. Must match ^[A-Za-z0-9_!#$%&'*+/=?^`{|}~-]+(\\.[A-Za-z0-9_!#$%&'*+/=?^`{|}~-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+  "ph": "Keep ASCII digits, then remove leading zeros. Empty: dropped. No country code is added.",
+  "fn, ln": "Remove whitespace and the ASCII punctuation !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ then lowercase. Empty: dropped.",
+  "ct": "Keep A-Z a-z 0-9, lowercase. Must start with a letter, else dropped.",
+  "st": "Lowercase, trim, keep a-z. Two letters: kept. A key of tables.st: its value. Anything else: dropped.",
+  "country": "As st, with tables.country.",
+  "zp": "Lowercase, keep the part before the first '-', trim. Fewer than two code points: dropped. (The PHP builder counts code points; the Node builder counts UTF-16 units.)",
+  "db": "Read the groups of ASCII digits. With three or more, take the first three n1 n2 n3. If n1 > 31 the year is n1: the month is n2, or n3 when n2 > 12, and the day is the other. Else if n2 > 31 the year is n2: the month is n3, or n1 when n3 > 12, and the day is the other. Else the year is n3: the month is n1, or n2 when n1 > 12, and the day is the other. The date must exist and its year be 1800 to the current UTC year + 1; the result is YYYYMMDD. Otherwise, a single group of exactly eight digits is taken as it is. Otherwise dropped.",
+  "ge": "Lowercase, trim. A word of tables.ge.m gives m, of tables.ge.f gives f. Anything else: dropped.",
+  "external_id": "Remove whitespace, lowercase. Empty: dropped.",
+  "not_hashed": [
+   "client_ip_address",
+   "client_user_agent",
+   "fbc",
+   "fbp",
+   "subscription_id",
+   "fb_login_id",
+   "lead_id",
+   "anon_id",
+   "madid",
+   "page_id",
+   "page_scoped_user_id",
+   "ctwa_clid",
+   "ig_account_id",
+   "ig_sid"
+  ],
+  "cookie_format": "A _fbc or _fbp value is valid when it is fb.<digits>.<digits>.<payload> with a non-empty payload without a dot, optionally followed by a dot and an appendix. An appendix is one of AQ, Ag, Aw, BA, BQ, Bg, or eight characters of A-Z a-z 0-9 _ - that decode (base64url, no padding) to six bytes of which the first is 1 and the second is 1 to 6. An invalid value is treated as absent.",
+  "fbc": "The click ID is the first fbclid of the query string when that value is not empty, else the first fbclid of the Referer's query string. It is used only when it matches ^[A-Za-z0-9_-]{1,1000}$; a query value that fails this is not replaced by the Referer's. With a click ID that differs from the fourth segment of a valid _fbc, or with no valid _fbc, the value becomes fb.<index>.<now_ms>.<click id> and the cookie is written. Otherwise a valid _fbc is kept. The comparison is literal, character by character: 1 and 001 are different click IDs. The click ID is never changed.",
+  "fbp": "A valid _fbp is kept. Otherwise the value becomes fb.<index>.<now_ms>.<random integer from 0 to 2147483647> and the cookie is written.",
+  "cookie_domain": "Take the host without its port, without a trailing dot, lowercased. If it has a registrable domain (eTLD+1, public suffix list), that is the cookie Domain and the index is the number of dots in it. Otherwise the Domain is the host itself (an IPv6 address in square brackets) and the index is 0 for an IP address or a host without a dot, else the number of dots in the host. An HTTP library that refuses to write an IP literal as Domain writes no Domain attribute; the values sent with events do not change."
+ },
+ "sources": {
+  "docs": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (updated 2026-01-09)",
+  "docs_csv": "the CSV that page links as 'download this CSV file' (314008612_2367937923355843_814664035015443172_n.csv, 45 rows)",
+  "docs_fbp_fbc": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (updated 2026-01-09)",
+  "sdk": "https://github.com/facebook/capi-param-builder commit 08cf920818537f3d1ce95315f7139fc246d2ae78 (2026-11-05), packages capi-param-builder-php and capi-param-builder-nodejs 1.3.2. facebook/facebook-php-business-sdk 27.0.0 (a71a3c8) hashes user data through it (src/FacebookAds/Object/ServerSide/UserData.php:985-995).",
+  "tables": "nodejs/capi-param-builder/src/piiUtil/stringUtil.js lines 11-62 (US_STATES), 64-78 (CA_PROVINCES), 85-358 (COUNTRY_MAPPINGS); genderUtil.js lines 11-49 (MALE_SET), 51-90 (FEMALE_SET)",
+  "checked": "Every expected value was computed from the rules above and compared with the output of both builder packages at that commit: the Node package, and the PHP package under PHP 8.4 with mbstring. A case whose expected value differs from a package carries that package's result under `others`; the generator fails on any undeclared difference. Every SHA-256 was computed with two tools and compared with each agreeing package's own SHA-256 and, where one exists, the documented hash. The cookie cases were run through the PHP package the same way (value without its appendix, cookie domain, index, Max-Age), with a resolver that gives it the public-suffix answer; the Node package was not run on the cookie cases."
+ },
+ "deviations": [
+  "st, country: a value that is neither two letters nor a table key is dropped. The builder guesses a code from the first letters or a partial match (cases with follows = neither).",
+  "em: validity is the Node package's EMAIL_RE. The PHP package uses FILTER_VALIDATE_EMAIL and an ASCII-only trim (cases with an sdk-php entry).",
+  "whitespace: the JavaScript \\s set, as in the Node package. The PHP package's patterns also remove U+0085 and its trim() is ASCII-only (cases with an sdk-php entry).",
+  "zp: the length is counted in code points, as in the PHP package. The Node package counts UTF-16 units (case with an sdk-node entry).",
+  "db: the year bound uses the UTC year. The builder uses the server's local time.",
+  "hashes: the wire value is the plain 64-character digest. The builder appends a dot and its appendix.",
+  "cookies, appendix: no appendix is added. A valid four-segment cookie is sent and left as it is; the builder appends its appendix to the value it sends and rewrites the cookie.",
+  "cookies, click ID: only ^[A-Za-z0-9_-]{1,1000}$ is accepted. The builder accepts any non-empty string, so a click ID with a dot gives it a cookie its own format check refuses on the next request, and one with other characters is changed by cookie escaping. The PHP package also treats the value 0 as no value at a later step.",
+  "hashes, appendix length: counted in code points, as in the PHP package. The Node package counts UTF-16 units (cases with an sdk-node entry that has `wire`).",
+  "cookies, click ID comparison: literal. The PHP package compares with a loose !=, so two numeric strings of equal value (1 and 001) count as the same click ID there.",
+  "cookies, domain: the registrable domain comes from the public suffix list. The comparison with the PHP package gives it that answer through its resolver hook (its documented way to use a public suffix list); without a resolver or a domain list it drops the first label of a host with more than two labels (a.b.example.com gives b.example.com, example.co.uk gives co.uk). One case shows that result under sdk-php-no-resolver.",
+  "cookies, page requests: an implementation may write cookies only on some requests (the Go package: GET requests that accept text/html). That is outside these cases; `expect.set` is what a request that may write cookies writes."
+ ],
+ "fields": [
+  "em",
+  "ph",
+  "fn",
+  "ln",
+  "db",
+  "ge",
+  "ct",
+  "st",
+  "zp",
+  "country",
+  "external_id"
+ ],
+ "pii": [
+  {
+   "id": "em-01",
+   "field": "em",
+   "input": "     John_Smith@gmail.com    ",
+   "kind": "normalize",
+   "normalized": "john_smith@gmail.com",
+   "sha256": "62a14e44f765419d10fea99367361a727c12365e2520f32218d505ed9aa0f62f",
+   "wire": "62a14e44f765419d10fea99367361a727c12365e2520f32218d505ed9aa0f62f",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 2)",
+   "note": "trim and lowercase; also the example in the page's `em` row"
+  },
+  {
+   "id": "em-02",
+   "field": "em",
+   "input": "someone@domain.com",
+   "kind": "normalize",
+   "normalized": "someone@domain.com",
+   "sha256": "508a7286f88555648990c08a1002657a28ba330379e8b47f3291120e6c80580d",
+   "wire": "508a7286f88555648990c08a1002657a28ba330379e8b47f3291120e6c80580d",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 4)"
+  },
+  {
+   "id": "em-03",
+   "field": "em",
+   "input": "    SomeOne@domain.com  ",
+   "kind": "normalize",
+   "normalized": "someone@domain.com",
+   "sha256": "508a7286f88555648990c08a1002657a28ba330379e8b47f3291120e6c80580d",
+   "wire": "508a7286f88555648990c08a1002657a28ba330379e8b47f3291120e6c80580d",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 5)"
+  },
+  {
+   "id": "em-04",
+   "field": "em",
+   "input": "User+Tag@Example.COM",
+   "kind": "normalize",
+   "normalized": "user+tag@example.com",
+   "sha256": "80e9aafb240be8b158f55455c7b056ac48d1cb9fe4d0bd7e244e0f26547d7dce",
+   "wire": "80e9aafb240be8b158f55455c7b056ac48d1cb9fe4d0bd7e244e0f26547d7dce",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:154",
+   "note": "the plus tag is kept"
+  },
+  {
+   "id": "em-05",
+   "field": "em",
+   "input": "First.Last@Sub.Domain.COM",
+   "kind": "normalize",
+   "normalized": "first.last@sub.domain.com",
+   "sha256": "1fd4178d50f496777e85dd0dab81f3a4decce73f7d07ab83889f5006375b8e63",
+   "wire": "1fd4178d50f496777e85dd0dab81f3a4decce73f7d07ab83889f5006375b8e63",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:162",
+   "note": "dots in the local part are kept"
+  },
+  {
+   "id": "em-06",
+   "field": "em",
+   "input": "  Test.User+Tag123@Sub-Domain.Example.COM  ",
+   "kind": "normalize",
+   "normalized": "test.user+tag123@sub-domain.example.com",
+   "sha256": "f0d546442a2dfbfb8edaaf92425ca794e92103b266d49c02ec44b085eb465313",
+   "wire": "f0d546442a2dfbfb8edaaf92425ca794e92103b266d49c02ec44b085eb465313",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:186"
+  },
+  {
+   "id": "em-07",
+   "field": "em",
+   "input": "J.Smith+promo@Gmail.com",
+   "kind": "normalize",
+   "normalized": "j.smith+promo@gmail.com",
+   "sha256": "28f5343a07cb4f3deeb0f29b208c5652daff1bf37d7e3e24470d5700a827d02d",
+   "wire": "28f5343a07cb4f3deeb0f29b208c5652daff1bf37d7e3e24470d5700a827d02d",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/emailUtil.js getNormalizedEmail",
+   "note": "no Gmail-specific rule: dots and plus tag are kept"
+  },
+  {
+   "id": "em-08",
+   "field": "em",
+   "input": " a@b.co ",
+   "kind": "normalize",
+   "normalized": "a@b.co",
+   "sha256": "80305c9bb1bb2480e03894350e0a8a366dcbdeb302e69e0817aa0743abd77054",
+   "wire": "80305c9bb1bb2480e03894350e0a8a366dcbdeb302e69e0817aa0743abd77054",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/commonUtil.js TRIM_REGEX",
+   "note": "no-break spaces are trimmed (JavaScript \\s); PHP's trim() keeps them and then rejects the address",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "normalized": null,
+     "sha256": null
+    }
+   ],
+   "follows": "sdk-node"
+  },
+  {
+   "id": "em-09",
+   "field": "em",
+   "input": "﻿john@example.com",
+   "kind": "normalize",
+   "normalized": "john@example.com",
+   "sha256": "855f96e983f1f8e8be944692b6f719fd54329826cb62e98015efee8e2e071dd4",
+   "wire": "855f96e983f1f8e8be944692b6f719fd54329826cb62e98015efee8e2e071dd4",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/commonUtil.js TRIM_REGEX",
+   "note": "a byte order mark (U+FEFF) is whitespace and is trimmed; PHP's trim() keeps it and then rejects the address",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "normalized": null,
+     "sha256": null
+    }
+   ],
+   "follows": "sdk-node"
+  },
+  {
+   "id": "em-10",
+   "field": "em",
+   "input": "invalid-email",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:80"
+  },
+  {
+   "id": "em-11",
+   "field": "em",
+   "input": "user@",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:94"
+  },
+  {
+   "id": "em-12",
+   "field": "em",
+   "input": "@example.com",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:101"
+  },
+  {
+   "id": "em-13",
+   "field": "em",
+   "input": "user@@example.com",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:194"
+  },
+  {
+   "id": "em-14",
+   "field": "em",
+   "input": "user name@example.com",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:201"
+  },
+  {
+   "id": "em-15",
+   "field": "em",
+   "input": "User_Name@Example_Domain.COM",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:178",
+   "note": "an underscore in the domain is not valid"
+  },
+  {
+   "id": "em-16",
+   "field": "em",
+   "input": "tést@example.com",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:292",
+   "note": "non-ASCII local part"
+  },
+  {
+   "id": "em-17",
+   "field": "em",
+   "input": "User@Example.中国",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:268",
+   "note": "non-ASCII domain; send the punycode form"
+  },
+  {
+   "id": "em-18",
+   "field": "em",
+   "input": "Test@xn--bcher-kva.example",
+   "kind": "normalize",
+   "normalized": "test@xn--bcher-kva.example",
+   "sha256": "b1bdacf635e64db53511accf9327a056406b1bc4abdae2c8364cbe855d6b64d3",
+   "wire": "b1bdacf635e64db53511accf9327a056406b1bc4abdae2c8364cbe855d6b64d3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:284"
+  },
+  {
+   "id": "em-19",
+   "field": "em",
+   "input": "user@localhost",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/emailUtil.js EMAIL_RE",
+   "note": "the domain needs a dot"
+  },
+  {
+   "id": "em-20",
+   "field": "em",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:108"
+  },
+  {
+   "id": "em-21",
+   "field": "em",
+   "input": "   ",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/EmailUtilsTest.php:115"
+  },
+  {
+   "id": "em-22",
+   "field": "em",
+   "input": "8df99a46f811595e1a1de5016e2445bc202f72b946482032a75aec528a0a350d",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "8df99a46f811595e1a1de5016e2445bc202f72b946482032a75aec528a0a350d",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 3)",
+   "note": "already hashed: sent as is"
+  },
+  {
+   "id": "em-23",
+   "field": "em",
+   "input": "A665A45920422F9D417E4867EFDC4FB8A04A1F3FFF1FA07E998E86F7F7A27AE3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:75-77",
+   "note": "an upper-case SHA-256 is lowercased, not hashed again"
+  },
+  {
+   "id": "em-24",
+   "field": "em",
+   "input": "  a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3  ",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:75",
+   "note": "the value is trimmed before the hash check"
+  },
+  {
+   "id": "em-25",
+   "field": "em",
+   "input": "d41d8cd98f00b204e9800998ecf8427e",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "d41d8cd98f00b204e9800998ecf8427e",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/SharedUtils.php:24 (SHA_256_OR_MD5_REGEX)",
+   "note": "32 hex characters count as hashed too (MD5)"
+  },
+  {
+   "id": "em-26",
+   "field": "em",
+   "input": "   62a14e44f765419d10fea99367361a727c12365e2520f32218d505ed9aa0f62f.AQYBAQAA ",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "62a14e44f765419d10fea99367361a727c12365e2520f32218d505ed9aa0f62f.AQYBAQAA",
+   "source": "facebook/capi-param-builder@08cf920 php/examples/local/FacebookParamManager.php:75; facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:92-104",
+   "note": "a value Meta's parameter builder already hashed (hash.appendix) is trimmed and sent unchanged"
+  },
+  {
+   "id": "ph-01",
+   "field": "ph",
+   "input": "+1 (616) 954-78 88",
+   "kind": "normalize",
+   "normalized": "16169547888",
+   "sha256": "bb2fa2e6d2cea4746530c99686d0c7886ab2019875dca2d7e9e171c0e6ada00d",
+   "wire": "bb2fa2e6d2cea4746530c99686d0c7886ab2019875dca2d7e9e171c0e6ada00d",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 7)"
+  },
+  {
+   "id": "ph-02",
+   "field": "ph",
+   "input": "1(650)123-4567",
+   "kind": "normalize",
+   "normalized": "16501234567",
+   "sha256": "1f41a6876308cc581e7c096db4b342524d51f06f1df35537e30859e3956b5e89",
+   "wire": "1f41a6876308cc581e7c096db4b342524d51f06f1df35537e30859e3956b5e89",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 8)"
+  },
+  {
+   "id": "ph-03",
+   "field": "ph",
+   "input": "+001 (616) 954-78 88",
+   "kind": "normalize",
+   "normalized": "16169547888",
+   "sha256": "bb2fa2e6d2cea4746530c99686d0c7886ab2019875dca2d7e9e171c0e6ada00d",
+   "wire": "bb2fa2e6d2cea4746530c99686d0c7886ab2019875dca2d7e9e171c0e6ada00d",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 9)",
+   "note": "leading zeros are removed"
+  },
+  {
+   "id": "ph-04",
+   "field": "ph",
+   "input": "01(650)123-4567",
+   "kind": "normalize",
+   "normalized": "16501234567",
+   "sha256": "1f41a6876308cc581e7c096db4b342524d51f06f1df35537e30859e3956b5e89",
+   "wire": "1f41a6876308cc581e7c096db4b342524d51f06f1df35537e30859e3956b5e89",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 10)"
+  },
+  {
+   "id": "ph-05",
+   "field": "ph",
+   "input": "4792813113",
+   "kind": "normalize",
+   "normalized": "4792813113",
+   "sha256": "f42306983821e408cada89d0f1840682989439e2b0c5e169b8e0808e807930c9",
+   "wire": "f42306983821e408cada89d0f1840682989439e2b0c5e169b8e0808e807930c9",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 11)"
+  },
+  {
+   "id": "ph-06",
+   "field": "ph",
+   "input": "3227352263",
+   "kind": "normalize",
+   "normalized": "3227352263",
+   "sha256": "31b551ffbd7262694020f6e2d7a7e3fc3ad327d024862e4dfba552688c35ea95",
+   "wire": "31b551ffbd7262694020f6e2d7a7e3fc3ad327d024862e4dfba552688c35ea95",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 12)"
+  },
+  {
+   "id": "ph-07",
+   "field": "ph",
+   "input": "+1 (650) 555-1212",
+   "kind": "normalize",
+   "normalized": "16505551212",
+   "sha256": "e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176",
+   "wire": "e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`ph` row: normalized 16505551212, SHA-256 e323ec62...)",
+   "note": "the page's expected hash, reached when the input carries the country code"
+  },
+  {
+   "id": "ph-08",
+   "field": "ph",
+   "input": "(650)555-1212",
+   "kind": "normalize",
+   "normalized": "6505551212",
+   "sha256": "5eed6d50c9a69704a9a72b4af7d14d04d33e4460039e101b525f5d4f8a106a38",
+   "wire": "5eed6d50c9a69704a9a72b4af7d14d04d33e4460039e101b525f5d4f8a106a38",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`ph` row); facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PhoneUtils.php getNormalizedPhone",
+   "note": "no country code is added: the caller must pass it. The page's example adds the 1 for a US number",
+   "others": [
+    {
+     "authority": "docs-example",
+     "normalized": "16505551212",
+     "sha256": "e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "ph-09",
+   "field": "ph",
+   "input": "+44 20 1234 5678",
+   "kind": "normalize",
+   "normalized": "442012345678",
+   "sha256": "493eef34c5df62bd82a28cf13b4dffe9cff718fc904aadbb30418e43f152a420",
+   "wire": "493eef34c5df62bd82a28cf13b4dffe9cff718fc904aadbb30418e43f152a420",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:184"
+  },
+  {
+   "id": "ph-10",
+   "field": "ph",
+   "input": "0015551234567",
+   "kind": "normalize",
+   "normalized": "15551234567",
+   "sha256": "d6736136ea896c1bfdc553e0e86e702c70d060d805696ca3e4e9e0961353860a",
+   "wire": "d6736136ea896c1bfdc553e0e86e702c70d060d805696ca3e4e9e0961353860a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:144"
+  },
+  {
+   "id": "ph-11",
+   "field": "ph",
+   "input": "+44 (0)20 7946 0958",
+   "kind": "normalize",
+   "normalized": "4402079460958",
+   "sha256": "40f19965b0d0ebba641dbd9309c3ac18542d9ad976c47f8d35347daea67ee2c2",
+   "wire": "40f19965b0d0ebba641dbd9309c3ac18542d9ad976c47f8d35347daea67ee2c2",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PhoneUtils.php getNormalizedPhone",
+   "note": "the trunk zero in the middle stays: pass E.164 input"
+  },
+  {
+   "id": "ph-12",
+   "field": "ph",
+   "input": "+1-(555)-123-4567 ext. 123",
+   "kind": "normalize",
+   "normalized": "15551234567123",
+   "sha256": "8b540bc71c371cc207989665ad497233d79e633006859851075972a5397933ec",
+   "wire": "8b540bc71c371cc207989665ad497233d79e633006859851075972a5397933ec",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:176",
+   "note": "extension digits are kept: strip extensions before"
+  },
+  {
+   "id": "ph-13",
+   "field": "ph",
+   "input": "1-800-FLOWERS",
+   "kind": "normalize",
+   "normalized": "1800",
+   "sha256": "e49ec846db7527df7ff483009fe61700e6435072c8c5b551ab08f0a13fc45a07",
+   "wire": "e49ec846db7527df7ff483009fe61700e6435072c8c5b551ab08f0a13fc45a07",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:289",
+   "note": "letters are removed, not converted"
+  },
+  {
+   "id": "ph-14",
+   "field": "ph",
+   "input": "+٩٧١ ٥٠ ١٢٣ ٤٥٦٧",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/phoneUtil.js PHONE_IGNORE_CHAR_SET_IMPROVED (/[^0-9]/)",
+   "note": "only ASCII digits count"
+  },
+  {
+   "id": "ph-15",
+   "field": "ph",
+   "input": "0000",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:248"
+  },
+  {
+   "id": "ph-16",
+   "field": "ph",
+   "input": "()- +.",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:240"
+  },
+  {
+   "id": "ph-17",
+   "field": "ph",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:224"
+  },
+  {
+   "id": "ph-18",
+   "field": "ph",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/PhoneUtilsTest.php:200",
+   "note": "already hashed"
+  },
+  {
+   "id": "fn-01",
+   "field": "fn",
+   "input": "Mary",
+   "kind": "normalize",
+   "normalized": "mary",
+   "sha256": "6915771be1c5aa0c886870b6951b03d7eafc121fea0e80a5ea83beb7c449f4ec",
+   "wire": "6915771be1c5aa0c886870b6951b03d7eafc121fea0e80a5ea83beb7c449f4ec",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`fn` row)"
+  },
+  {
+   "id": "fn-02",
+   "field": "fn",
+   "input": "John",
+   "kind": "normalize",
+   "normalized": "john",
+   "sha256": "96d9632f363564cc3032521409cf22a852f2032eec099ed5967c0d000cec607a",
+   "wire": "96d9632f363564cc3032521409cf22a852f2032eec099ed5967c0d000cec607a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 18)"
+  },
+  {
+   "id": "fn-03",
+   "field": "fn",
+   "input": "    Na'than-Boile    ",
+   "kind": "normalize",
+   "normalized": "nathanboile",
+   "sha256": "0f0e8d2369a5cc5b881c79245ffeb1e12ecc45fb37357258d0c05a8390baed65",
+   "wire": "0f0e8d2369a5cc5b881c79245ffeb1e12ecc45fb37357258d0c05a8390baed65",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 19)",
+   "note": "whitespace and ASCII punctuation removed"
+  },
+  {
+   "id": "fn-04",
+   "field": "fn",
+   "input": "정",
+   "kind": "normalize",
+   "normalized": "정",
+   "sha256": "8fa8cd9c440be61d0151429310034083132b35975c4bea67fdd74158eb51db14",
+   "wire": "8fa8cd9c440be61d0151429310034083132b35975c4bea67fdd74158eb51db14",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 20)",
+   "note": "Hangul is kept"
+  },
+  {
+   "id": "fn-05",
+   "field": "fn",
+   "input": "Valéry",
+   "kind": "normalize",
+   "normalized": "valéry",
+   "sha256": "08e1996b5dd49e62a4b4c010d44e4345592a863bb9f8e3976219bac29417149c",
+   "wire": "08e1996b5dd49e62a4b4c010d44e4345592a863bb9f8e3976219bac29417149c",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 21)",
+   "note": "accents are kept (NFC input)"
+  },
+  {
+   "id": "fn-06",
+   "field": "fn",
+   "input": "Valéry",
+   "kind": "normalize",
+   "normalized": "valéry",
+   "sha256": "0aac459e98cd41b938bef8bd61c205563f95c46cf2e6d3c8ff1a9312f3924cce",
+   "wire": "0aac459e98cd41b938bef8bd61c205563f95c46cf2e6d3c8ff1a9312f3924cce",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/StringUtils.php getNormalizedName",
+   "note": "no Unicode normalization: decomposed input (e + U+0301) hashes differently from the composed form"
+  },
+  {
+   "id": "fn-07",
+   "field": "fn",
+   "input": "José María",
+   "kind": "normalize",
+   "normalized": "josémaría",
+   "sha256": "a6a9049d39c4dd1cc332a44c64da6e6ce99e4ddbc1e9b6595e7f7bad60ef5ef6",
+   "wire": "a6a9049d39c4dd1cc332a44c64da6e6ce99e4ddbc1e9b6595e7f7bad60ef5ef6",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:216"
+  },
+  {
+   "id": "fn-08",
+   "field": "fn",
+   "input": "李小明",
+   "kind": "normalize",
+   "normalized": "李小明",
+   "sha256": "5a5d7e84f4324515e0db5bbf03d4f69c5a80e48d8e40850468572a643762d512",
+   "wire": "5a5d7e84f4324515e0db5bbf03d4f69c5a80e48d8e40850468572a643762d512",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:232"
+  },
+  {
+   "id": "fn-09",
+   "field": "fn",
+   "input": "محمد علي",
+   "kind": "normalize",
+   "normalized": "محمدعلي",
+   "sha256": "1e4bbbe9e3d1c65c30f14cccacdc3dcc50448260fa1aea3b752c8f8fafa04162",
+   "wire": "1e4bbbe9e3d1c65c30f14cccacdc3dcc50448260fa1aea3b752c8f8fafa04162",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:240"
+  },
+  {
+   "id": "fn-10",
+   "field": "fn",
+   "input": "John2Smith3",
+   "kind": "normalize",
+   "normalized": "john2smith3",
+   "sha256": "bb045adc657a8e63a4cb7a8083cb3cab4f595867847ccbe5f9e8b3785fc11fbf",
+   "wire": "bb045adc657a8e63a4cb7a8083cb3cab4f595867847ccbe5f9e8b3785fc11fbf",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:208",
+   "note": "digits are kept"
+  },
+  {
+   "id": "fn-11",
+   "field": "fn",
+   "input": "Jean Luc",
+   "kind": "normalize",
+   "normalized": "jeanluc",
+   "sha256": "7fef38066db9900f992fa9926eea8cc648f44c2af50c4d511c415422196c8ef5",
+   "wire": "7fef38066db9900f992fa9926eea8cc648f44c2af50c4d511c415422196c8ef5",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/commonUtil.js STRIP_WHITESPACE_AND_PUNCTUATION_REGEX",
+   "note": "a no-break space is whitespace"
+  },
+  {
+   "id": "fn-12",
+   "field": "fn",
+   "input": "ΓΙΩΡΓΟΣ",
+   "kind": "normalize",
+   "normalized": "γιωργος",
+   "sha256": "9cc01a5823419f5d02b95c84e631f946c6a4927cc479cb50c2205384e43122b4",
+   "wire": "9cc01a5823419f5d02b95c84e631f946c6a4927cc479cb50c2205384e43122b4",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizeString (toLowerCase)",
+   "note": "a capital sigma at the end of a word becomes final sigma"
+  },
+  {
+   "id": "fn-13",
+   "field": "fn",
+   "input": "ΣΑΣ ΣΑΣ",
+   "kind": "normalize",
+   "normalized": "σασσας",
+   "sha256": "546e98bb2a7d6ec86e696e2b9a61a7ad9ee4c0bf879646b71a1ae7ae8c366600",
+   "wire": "546e98bb2a7d6ec86e696e2b9a61a7ad9ee4c0bf879646b71a1ae7ae8c366600",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizeString (strip, then toLowerCase)",
+   "note": "the space is removed before lowercasing, so only the last sigma is final"
+  },
+  {
+   "id": "fn-14",
+   "field": "fn",
+   "input": "İpek",
+   "kind": "normalize",
+   "normalized": "i̇pek",
+   "sha256": "83617d047c375c442f33214da636ca4c40ff0c5c7c6b9e276f000923e7ca860f",
+   "wire": "83617d047c375c442f33214da636ca4c40ff0c5c7c6b9e276f000923e7ca860f",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizeString (toLowerCase)",
+   "note": "U+0130 lowercases to i + U+0307"
+  },
+  {
+   "id": "fn-15",
+   "field": "fn",
+   "input": "!@#$%^&*()",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:264"
+  },
+  {
+   "id": "fn-16",
+   "field": "fn",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:248"
+  },
+  {
+   "id": "fn-17",
+   "field": "fn",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:272",
+   "note": "already hashed"
+  },
+  {
+   "id": "ln-01",
+   "field": "ln",
+   "input": "Doe",
+   "kind": "normalize",
+   "normalized": "doe",
+   "sha256": "799ef92a11af918e3fb741df42934f3b568ed2d93ac1df74f1b8d41a27932a6f",
+   "wire": "799ef92a11af918e3fb741df42934f3b568ed2d93ac1df74f1b8d41a27932a6f",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 22)"
+  },
+  {
+   "id": "ln-02",
+   "field": "ln",
+   "input": "    Doe-Doe    ",
+   "kind": "normalize",
+   "normalized": "doedoe",
+   "sha256": "781db0f69eaeaa5db8687fa8a90034a97b10b42de377172a25d647c4bffb9b16",
+   "wire": "781db0f69eaeaa5db8687fa8a90034a97b10b42de377172a25d647c4bffb9b16",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 23)"
+  },
+  {
+   "id": "ln-03",
+   "field": "ln",
+   "input": "O'Brien-Smith, Jr.",
+   "kind": "normalize",
+   "normalized": "obriensmithjr",
+   "sha256": "cf9697d237459f966c7fc09bef145408150a668bd23d96e291db2a740e4027da",
+   "wire": "cf9697d237459f966c7fc09bef145408150a668bd23d96e291db2a740e4027da",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:176"
+  },
+  {
+   "id": "ln-04",
+   "field": "ln",
+   "input": "D’Angelo",
+   "kind": "normalize",
+   "normalized": "d’angelo",
+   "sha256": "88624c235f88a0d72416c1ce7f8272ea546dcac3408efded76bb3a6ee6bd4efd",
+   "wire": "88624c235f88a0d72416c1ce7f8272ea546dcac3408efded76bb3a6ee6bd4efd",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/SharedUtils.php STRIP_WHITESPACE_AND_PUNCTUATION_REGEX",
+   "note": "only ASCII punctuation is removed: the typographic apostrophe U+2019 stays"
+  },
+  {
+   "id": "ln-05",
+   "field": "ln",
+   "input": "Straße",
+   "kind": "normalize",
+   "normalized": "straße",
+   "sha256": "787f4770613d3824cbc89b6d5da90a123e41b07b90b45ea3738c216b14616140",
+   "wire": "787f4770613d3824cbc89b6d5da90a123e41b07b90b45ea3738c216b14616140",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizeString (toLowerCase)",
+   "note": "sharp s is kept"
+  },
+  {
+   "id": "ln-06",
+   "field": "ln",
+   "input": "François Müller",
+   "kind": "normalize",
+   "normalized": "françoismüller",
+   "sha256": "17615bdccbea5311976c8f3289cb172cf1ee950086e4c8a685c77705170c4777",
+   "wire": "17615bdccbea5311976c8f3289cb172cf1ee950086e4c8a685c77705170c4777",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/NameUtilsTest.php:224"
+  },
+  {
+   "id": "ct-01",
+   "field": "ct",
+   "input": "London",
+   "kind": "normalize",
+   "normalized": "london",
+   "sha256": "6089854c94ca5454b76be6752c562901a985f64c9a946f62976aeab593b83161",
+   "wire": "6089854c94ca5454b76be6752c562901a985f64c9a946f62976aeab593b83161",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 24)"
+  },
+  {
+   "id": "ct-02",
+   "field": "ct",
+   "input": "Menlo Park",
+   "kind": "normalize",
+   "normalized": "menlopark",
+   "sha256": "0007a3d64c01e23d5075203c5977c14e4f7e01a3fc570686fcc50b5e1dd42685",
+   "wire": "0007a3d64c01e23d5075203c5977c14e4f7e01a3fc570686fcc50b5e1dd42685",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 25)"
+  },
+  {
+   "id": "ct-03",
+   "field": "ct",
+   "input": "    Menlo-Park  ",
+   "kind": "normalize",
+   "normalized": "menlopark",
+   "sha256": "0007a3d64c01e23d5075203c5977c14e4f7e01a3fc570686fcc50b5e1dd42685",
+   "wire": "0007a3d64c01e23d5075203c5977c14e4f7e01a3fc570686fcc50b5e1dd42685",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 26)"
+  },
+  {
+   "id": "ct-04",
+   "field": "ct",
+   "input": "New York",
+   "kind": "normalize",
+   "normalized": "newyork",
+   "sha256": "350c754ba4d38897693aa077ef43072a859d23f613443133fecbbd90a3512ca5",
+   "wire": "350c754ba4d38897693aa077ef43072a859d23f613443133fecbbd90a3512ca5",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`ct` row: newyork)"
+  },
+  {
+   "id": "ct-05",
+   "field": "ct",
+   "input": "Coeur d'Alene",
+   "kind": "normalize",
+   "normalized": "coeurdalene",
+   "sha256": "09c3b43cc0c54eefe5271dbd88f25beabebd71c617bb93694aceb87f5fee2319",
+   "wire": "09c3b43cc0c54eefe5271dbd88f25beabebd71c617bb93694aceb87f5fee2319",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:128"
+  },
+  {
+   "id": "ct-06",
+   "field": "ct",
+   "input": "St. Louis",
+   "kind": "normalize",
+   "normalized": "stlouis",
+   "sha256": "8ba24bdf99947996f3000259be455de791b06fcc0e802ce05031030df1ee8ea3",
+   "wire": "8ba24bdf99947996f3000259be455de791b06fcc0e802ce05031030df1ee8ea3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:136"
+  },
+  {
+   "id": "ct-07",
+   "field": "ct",
+   "input": "Area51City",
+   "kind": "normalize",
+   "normalized": "area51city",
+   "sha256": "6b35a4eed79376cd1fc19b83ac0fd64a7cbe6a9a405e5387461d129a0b42f75b",
+   "wire": "6b35a4eed79376cd1fc19b83ac0fd64a7cbe6a9a405e5387461d129a0b42f75b",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:192"
+  },
+  {
+   "id": "ct-08",
+   "field": "ct",
+   "input": "São Paulo",
+   "kind": "normalize",
+   "normalized": "sopaulo",
+   "sha256": "4a287883aa51936209f313e4c62d9b38b41b7df896dfdff33b98dc1a86607668",
+   "wire": "4a287883aa51936209f313e4c62d9b38b41b7df896dfdff33b98dc1a86607668",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:200",
+   "note": "non-ASCII letters are removed; the page says special characters may be sent as UTF-8",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "sãopaulo",
+     "sha256": "3eda1428ae1aece064071f8d40f08fe2bc59ffa66c171a163caf15122ec4d7f0"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "ct-09",
+   "field": "ct",
+   "input": "München",
+   "kind": "normalize",
+   "normalized": "mnchen",
+   "sha256": "ea3defc658f796efc039e19098dcb38fde17fe80827f6b4f04073991369d5319",
+   "wire": "ea3defc658f796efc039e19098dcb38fde17fe80827f6b4f04073991369d5319",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:208",
+   "note": "non-ASCII letters are removed",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "münchen",
+     "sha256": "f75c175f552c8b2bf46ef4b282ee782c81cf8687f66a8fe8278cc56fa727503e"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "ct-10",
+   "field": "ct",
+   "input": "北京",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:456",
+   "note": "nothing is left",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "北京",
+     "sha256": "68c77e155132565e1cbbace574552fedbb9e769c147d0e9e5ed64701f0cdf82d"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "ct-11",
+   "field": "ct",
+   "input": "123 Main City",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:224",
+   "note": "must start with a letter"
+  },
+  {
+   "id": "ct-12",
+   "field": "ct",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:245"
+  },
+  {
+   "id": "ct-13",
+   "field": "ct",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CityUtilsTest.php:273",
+   "note": "already hashed"
+  },
+  {
+   "id": "st-01",
+   "field": "st",
+   "input": "CA",
+   "kind": "normalize",
+   "normalized": "ca",
+   "sha256": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "wire": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 28)"
+  },
+  {
+   "id": "st-02",
+   "field": "st",
+   "input": "  TE",
+   "kind": "normalize",
+   "normalized": "te",
+   "sha256": "2d6c9a90dd38f6852515274cde41a8cd8e7e1a7a053835334ec7e29f61b918dd",
+   "wire": "2d6c9a90dd38f6852515274cde41a8cd8e7e1a7a053835334ec7e29f61b918dd",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 29)",
+   "note": "two letters are kept even when they are no state"
+  },
+  {
+   "id": "st-03",
+   "field": "st",
+   "input": "    California.   ",
+   "kind": "normalize",
+   "normalized": "ca",
+   "sha256": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "wire": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 27); facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:16",
+   "note": "a US state name becomes its code; the CSV keeps the name",
+   "others": [
+    {
+     "authority": "docs-csv",
+     "normalized": "california",
+     "sha256": "7e8eea5cc60980270c9ceb75ce8c087d48d726110fd3d17921f774eefd8e18d8"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "st-04",
+   "field": "st",
+   "input": "    C/a/lifo,rnia.  ",
+   "kind": "normalize",
+   "normalized": "ca",
+   "sha256": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "wire": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 30); facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:40",
+   "others": [
+    {
+     "authority": "docs-csv",
+     "normalized": "california",
+     "sha256": "7e8eea5cc60980270c9ceb75ce8c087d48d726110fd3d17921f774eefd8e18d8"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "st-05",
+   "field": "st",
+   "input": "New York",
+   "kind": "normalize",
+   "normalized": "ny",
+   "sha256": "1b06e2003f8420d6fa42badd8f77ec0f706b976b7a48b13c567dc5a559681683",
+   "wire": "1b06e2003f8420d6fa42badd8f77ec0f706b976b7a48b13c567dc5a559681683",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:270"
+  },
+  {
+   "id": "st-06",
+   "field": "st",
+   "input": "N.Y.",
+   "kind": "normalize",
+   "normalized": "ny",
+   "sha256": "1b06e2003f8420d6fa42badd8f77ec0f706b976b7a48b13c567dc5a559681683",
+   "wire": "1b06e2003f8420d6fa42badd8f77ec0f706b976b7a48b13c567dc5a559681683",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:310"
+  },
+  {
+   "id": "st-07",
+   "field": "st",
+   "input": "CA123",
+   "kind": "normalize",
+   "normalized": "ca",
+   "sha256": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "wire": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:401"
+  },
+  {
+   "id": "st-08",
+   "field": "st",
+   "input": "Ontario",
+   "kind": "normalize",
+   "normalized": "on",
+   "sha256": "b8d31e852725afb1e26d53bab6095b2bff1749c9275be13ed1c05a56ed31ec09",
+   "wire": "b8d31e852725afb1e26d53bab6095b2bff1749c9275be13ed1c05a56ed31ec09",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:113",
+   "note": "a Canadian province name becomes its code; the page asks for the lowercase name outside the US",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "ontario",
+     "sha256": "f6b6407632158ebdc802ed898b47e55bf89f61895b50bd8241769c9ee9d9a533"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "st-09",
+   "field": "st",
+   "input": "XX",
+   "kind": "normalize",
+   "normalized": "xx",
+   "sha256": "5dde896887f6754c9b15bfe3a441ae4806df2fde94001311e08bf110622e0bbe",
+   "wire": "5dde896887f6754c9b15bfe3a441ae4806df2fde94001311e08bf110622e0bbe",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:334"
+  },
+  {
+   "id": "st-10",
+   "field": "st",
+   "input": "Québec",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:433",
+   "note": "dropped: 'qubec' is no table name. The SDK cuts it to two letters",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "qu",
+     "sha256": "a082f17cf976fb34724b2d88f5a779341f1db75157bde2da48cd392c0b74ecb7"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-11",
+   "field": "st",
+   "input": "Bayern",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizedState (truncate: 2)",
+   "note": "dropped: not a code and not a table name. The SDK cuts it to two letters",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ba",
+     "sha256": "970f519c2cadbcefb1e81694f904bc6229dd2a8300e98c6d0d4fc4bfca584140"
+    },
+    {
+     "authority": "docs-rule",
+     "normalized": "bayern",
+     "sha256": "52b07f18c831ba4b08ba0b8bc84c6e023a825dfd385d20d8dcbf410d11c546e7"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-12",
+   "field": "st",
+   "input": "District of Columbia",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js US_STATES (lines 11-62)",
+   "note": "dropped: not in the SDK's table. Send DC",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "di",
+     "sha256": "225ed6562f6887b1074b9d0908100afedb97b49e883ed40361f7470b990f43a4"
+    },
+    {
+     "authority": "docs-rule",
+     "normalized": "dc",
+     "sha256": "abecdf3503635c0be9eca61cddf5b25c7f8380d5aae7d73d0f62e9a38c87b70d"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-13",
+   "field": "st",
+   "input": "InvalidState",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:342",
+   "note": "dropped. The SDK finds 'indiana' inside it",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "in",
+     "sha256": "582967534d0f909d196b97f9e6921342777aea87b46fa52df165389db1fb8ccf"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-14",
+   "field": "st",
+   "input": "Oregon State",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:601",
+   "note": "dropped: only an exact name matches. The SDK matches the substring",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "or",
+     "sha256": "7175517a370b5cd2e664e3fd29c4ea9db5ce17058eb9772fe090a5485e49dad6"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-15",
+   "field": "st",
+   "input": "George",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:593",
+   "note": "dropped",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ge",
+     "sha256": "309d20864f274b097f64106ec08fde76b42486d4e2f7165c7a9a233533dd8fc3"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-16",
+   "field": "st",
+   "input": "CAL",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:464",
+   "note": "dropped",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ca",
+     "sha256": "6959097001d10501ac7d54c0bdb8db61420f658f2922cc26e46d536119a31126"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-17",
+   "field": "st",
+   "input": "C",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:456",
+   "note": "dropped: one letter is no code",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "c",
+     "sha256": "2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "st-18",
+   "field": "st",
+   "input": "123",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:386"
+  },
+  {
+   "id": "st-19",
+   "field": "st",
+   "input": "加州",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:441"
+  },
+  {
+   "id": "st-20",
+   "field": "st",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:358"
+  },
+  {
+   "id": "st-21",
+   "field": "st",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/StateUtilsTest.php:409",
+   "note": "already hashed"
+  },
+  {
+   "id": "country-01",
+   "field": "country",
+   "input": "       US       ",
+   "kind": "normalize",
+   "normalized": "us",
+   "sha256": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "wire": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 41)"
+  },
+  {
+   "id": "country-02",
+   "field": "country",
+   "input": "us",
+   "kind": "normalize",
+   "normalized": "us",
+   "sha256": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "wire": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:403"
+  },
+  {
+   "id": "country-03",
+   "field": "country",
+   "input": "       United States       ",
+   "kind": "normalize",
+   "normalized": "us",
+   "sha256": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "wire": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`country` row: Input United States, normalized us); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 40)",
+   "note": "a country name in the SDK's table becomes its code; the page says us, the CSV keeps the name",
+   "others": [
+    {
+     "authority": "docs-csv",
+     "normalized": "unitedstates",
+     "sha256": "fd7321c405f8af43810a6723bbaf6fb5c9461aee273bc3693ee7903becc4e6ea"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "country-04",
+   "field": "country",
+   "input": "GERMANY",
+   "kind": "normalize",
+   "normalized": "de",
+   "sha256": "959a45d44e6fcf58361ed004681556fe50129f2109e817dec098c00c9e5d2578",
+   "wire": "959a45d44e6fcf58361ed004681556fe50129f2109e817dec098c00c9e5d2578",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:315"
+  },
+  {
+   "id": "country-05",
+   "field": "country",
+   "input": "United Kingdom",
+   "kind": "normalize",
+   "normalized": "gb",
+   "sha256": "0b407281768f0e833afef47ed464b6571d01ca4d53c12ce5c51d1462f4ad6677",
+   "wire": "0b407281768f0e833afef47ed464b6571d01ca4d53c12ce5c51d1462f4ad6677",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:347"
+  },
+  {
+   "id": "country-06",
+   "field": "country",
+   "input": "U.S.A.",
+   "kind": "normalize",
+   "normalized": "us",
+   "sha256": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "wire": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:387",
+   "note": "'usa' is a table name"
+  },
+  {
+   "id": "country-07",
+   "field": "country",
+   "input": "123US",
+   "kind": "normalize",
+   "normalized": "us",
+   "sha256": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "wire": "79adb2a2fce5c6ba215fe5f27f532d4e7edbac4b6a5e09e1ef3a08084a904621",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:470"
+  },
+  {
+   "id": "country-08",
+   "field": "country",
+   "input": "UK",
+   "kind": "normalize",
+   "normalized": "uk",
+   "sha256": "83116acf18e4dc4414762f584ff43d9979ff2c2b0e9e48fbc97b21e23d7004ec",
+   "wire": "83116acf18e4dc4414762f584ff43d9979ff2c2b0e9e48fbc97b21e23d7004ec",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:275",
+   "note": "two letters are kept as they are; the ISO code is gb"
+  },
+  {
+   "id": "country-09",
+   "field": "country",
+   "input": "XX",
+   "kind": "normalize",
+   "normalized": "xx",
+   "sha256": "5dde896887f6754c9b15bfe3a441ae4806df2fde94001311e08bf110622e0bbe",
+   "wire": "5dde896887f6754c9b15bfe3a441ae4806df2fde94001311e08bf110622e0bbe",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:411"
+  },
+  {
+   "id": "country-10",
+   "field": "country",
+   "input": "UAE",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:275",
+   "note": "dropped. The SDK cuts it to ua, which is Ukraine",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ua",
+     "sha256": "844bc172f032bdd2d0baae3536c1d66c2dcba8481b1b6d8fc11fa3c5de29c6cb"
+    },
+    {
+     "authority": "docs-rule",
+     "normalized": "ae",
+     "sha256": "f9a00f43e97e3966bb846e76b6795e11512c3bbfa787e6b70e0310c7b9346b98"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-11",
+   "field": "country",
+   "input": "German",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:689",
+   "note": "dropped. The SDK cuts it to ge, which is Georgia",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ge",
+     "sha256": "309d20864f274b097f64106ec08fde76b42486d4e2f7165c7a9a233533dd8fc3"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-12",
+   "field": "country",
+   "input": "Nederland",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizedCountry (truncate: 2)",
+   "note": "dropped. The SDK cuts it to ne, which is Niger",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "ne",
+     "sha256": "cb58e4600bf0142cbe4ad513de98b73c5c9da7f4023a393d13b395375fccaea6"
+    },
+    {
+     "authority": "docs-rule",
+     "normalized": "nl",
+     "sha256": "1843653496800edfd0d30326c82f53b0338ed408468cca4a2f1b52f2f6395fc9"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-13",
+   "field": "country",
+   "input": "Österreich",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/stringUtil.js getNormalizedCountry (truncate: 2)",
+   "note": "dropped. The SDK removes the first letter and cuts the rest to st",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "st",
+     "sha256": "56af4bde70a47ae7d0f1ebb30e45ed336165d5c9ec00ba9a92311e33a4256d74"
+    },
+    {
+     "authority": "docs-rule",
+     "normalized": "at",
+     "sha256": "b1d6b91b67c2afa5e322988d9462638d354ddf8a1ef79dba987f815c22b4baee"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-14",
+   "field": "country",
+   "input": "França",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:510",
+   "note": "dropped",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "fr",
+     "sha256": "67ad8f41a7bb0a18c45f3efd8f6a32bdcd832bcf8f3f2eb44006c03d53076e18"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-15",
+   "field": "country",
+   "input": "U",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:533",
+   "note": "dropped",
+   "others": [
+    {
+     "authority": "sdk",
+     "normalized": "u",
+     "sha256": "0bfe935e70c321c7ca3afc75ce0d0ca2f98b5422e008bb31c00c6d7f1f1c0ad6"
+    }
+   ],
+   "follows": "neither"
+  },
+  {
+   "id": "country-16",
+   "field": "country",
+   "input": "中国",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:518"
+  },
+  {
+   "id": "country-17",
+   "field": "country",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/CountryUtilsTest.php:435"
+  },
+  {
+   "id": "country-18",
+   "field": "country",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/StringUtils.php normalizeTwoLetterAbbreviations",
+   "note": "already hashed"
+  },
+  {
+   "id": "zp-01",
+   "field": "zp",
+   "input": "37221",
+   "kind": "normalize",
+   "normalized": "37221",
+   "sha256": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "wire": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 16)"
+  },
+  {
+   "id": "zp-02",
+   "field": "zp",
+   "input": "37221-3312",
+   "kind": "normalize",
+   "normalized": "37221",
+   "sha256": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "wire": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 17)",
+   "note": "the part before the first dash"
+  },
+  {
+   "id": "zp-03",
+   "field": "zp",
+   "input": "94035",
+   "kind": "normalize",
+   "normalized": "94035",
+   "sha256": "1794327a4d443904421f5ca1f3d72d0a62ba2f0770d80755ec2220fc0efb052e",
+   "wire": "1794327a4d443904421f5ca1f3d72d0a62ba2f0770d80755ec2220fc0efb052e",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`zp` row)"
+  },
+  {
+   "id": "zp-04",
+   "field": "zp",
+   "input": "  37221",
+   "kind": "normalize",
+   "normalized": "37221",
+   "sha256": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "wire": "4c8aef49c98ac36122e884c4bb76b30384118053921db0ffd3ec31c4f1d93a40",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:16"
+  },
+  {
+   "id": "zp-05",
+   "field": "zp",
+   "input": "00123",
+   "kind": "normalize",
+   "normalized": "00123",
+   "sha256": "918775ea5e8d79972d04a74a7ddc5e77d73b2461a685f6da2c0b33f69da30dfc",
+   "wire": "918775ea5e8d79972d04a74a7ddc5e77d73b2461a685f6da2c0b33f69da30dfc",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:551",
+   "note": "leading zeros are kept"
+  },
+  {
+   "id": "zp-06",
+   "field": "zp",
+   "input": "m11ae",
+   "kind": "normalize",
+   "normalized": "m11ae",
+   "sha256": "1dc694c2070e697769fb959b50671d76cafd430d8ca191fbdd0affcaea344ac5",
+   "wire": "1dc694c2070e697769fb959b50671d76cafd430d8ca191fbdd0affcaea344ac5",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`zp` row: UK zip code m11ae)"
+  },
+  {
+   "id": "zp-07",
+   "field": "zp",
+   "input": "M1 1AE",
+   "kind": "normalize",
+   "normalized": "m1 1ae",
+   "sha256": "44f487fd97c3c7916f0ab013622787d7c4d7667cf16905c9bf8def1ff35e0e8d",
+   "wire": "44f487fd97c3c7916f0ab013622787d7c4d7667cf16905c9bf8def1ff35e0e8d",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:72 (same rule); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`zp` row: no spaces)",
+   "note": "the inner space is kept, as the SDK does; the page says no spaces",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "m11ae",
+     "sha256": "1dc694c2070e697769fb959b50671d76cafd430d8ca191fbdd0affcaea344ac5"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "zp-08",
+   "field": "zp",
+   "input": "SW1A 1AA",
+   "kind": "normalize",
+   "normalized": "sw1a 1aa",
+   "sha256": "c69ac90786ee96f8721452ba68d2ebbeaf7938cc797d59bc3303b41af54e02be",
+   "wire": "c69ac90786ee96f8721452ba68d2ebbeaf7938cc797d59bc3303b41af54e02be",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:72",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "sw1a1aa",
+     "sha256": "830e1d4b9838bab1f5c2acdb23e0b502ff13a9832c4632e8d67a1d43d3b7f614"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "zp-09",
+   "field": "zp",
+   "input": "K1A 0A6",
+   "kind": "normalize",
+   "normalized": "k1a 0a6",
+   "sha256": "23f04708b507964fe71c41d4cc4256ccf883b6345aa7944d91dc835e99ae0de4",
+   "wire": "23f04708b507964fe71c41d4cc4256ccf883b6345aa7944d91dc835e99ae0de4",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:48",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "k1a0a6",
+     "sha256": "88bb605b795a6637a208420a8fb91caff1c1d332a5a218cabf16d3e88d905b2d"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "zp-10",
+   "field": "zp",
+   "input": "1012 AB",
+   "kind": "normalize",
+   "normalized": "1012 ab",
+   "sha256": "2d900298d7a6553d14f96915bc249dbeb53e3cfd0f27505b6a3134f092dae66a",
+   "wire": "2d900298d7a6553d14f96915bc249dbeb53e3cfd0f27505b6a3134f092dae66a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:359",
+   "others": [
+    {
+     "authority": "docs-rule",
+     "normalized": "1012ab",
+     "sha256": "4eae493e6faa833589c87de609450298d15d3a344685a821ecb61d385f97e090"
+    }
+   ],
+   "follows": "sdk"
+  },
+  {
+   "id": "zp-11",
+   "field": "zp",
+   "input": "100-0001",
+   "kind": "normalize",
+   "normalized": "100",
+   "sha256": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+   "wire": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:168",
+   "note": "a Japanese code loses its second half"
+  },
+  {
+   "id": "zp-12",
+   "field": "zp",
+   "input": "01310-100",
+   "kind": "normalize",
+   "normalized": "01310",
+   "sha256": "cba5aecb8b3505d2221a198a401d3ecc88a02990b5d2863c50c4ded91a978fb5",
+   "wire": "cba5aecb8b3505d2221a198a401d3ecc88a02990b5d2863c50c4ded91a978fb5",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:311"
+  },
+  {
+   "id": "zp-13",
+   "field": "zp",
+   "input": "NL-1234AB",
+   "kind": "normalize",
+   "normalized": "nl",
+   "sha256": "1843653496800edfd0d30326c82f53b0338ed408468cca4a2f1b52f2f6395fc9",
+   "wire": "1843653496800edfd0d30326c82f53b0338ed408468cca4a2f1b52f2f6395fc9",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:303"
+  },
+  {
+   "id": "zp-14",
+   "field": "zp",
+   "input": "A",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:184",
+   "note": "fewer than two characters"
+  },
+  {
+   "id": "zp-15",
+   "field": "zp",
+   "input": "-",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:213"
+  },
+  {
+   "id": "zp-16",
+   "field": "zp",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:199"
+  },
+  {
+   "id": "zp-17",
+   "field": "zp",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ZipCodeUtilsTest.php:255",
+   "note": "already hashed"
+  },
+  {
+   "id": "db-01",
+   "field": "db",
+   "input": "2/16/1997",
+   "kind": "normalize",
+   "normalized": "19970216",
+   "sha256": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "wire": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`db` row)"
+  },
+  {
+   "id": "db-02",
+   "field": "db",
+   "input": "2/16/1997 (mm/dd/yyyy)",
+   "kind": "normalize",
+   "normalized": "19970216",
+   "sha256": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "wire": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 42)"
+  },
+  {
+   "id": "db-03",
+   "field": "db",
+   "input": "16–2–1997 (dd-mm-yyyy)",
+   "kind": "normalize",
+   "normalized": "19970216",
+   "sha256": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "wire": "01acdbf6ec7b4f478a225f1a246e5d6767eeab1a7ffa17f025265b5b94f40f0c",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 43)",
+   "note": "en dashes separate; the first number is over 12, so it is the day"
+  },
+  {
+   "id": "db-04",
+   "field": "db",
+   "input": "1985-12-25",
+   "kind": "normalize",
+   "normalized": "19851225",
+   "sha256": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "wire": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:64"
+  },
+  {
+   "id": "db-05",
+   "field": "db",
+   "input": "25.12.1985",
+   "kind": "normalize",
+   "normalized": "19851225",
+   "sha256": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "wire": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:72"
+  },
+  {
+   "id": "db-06",
+   "field": "db",
+   "input": "1985/25/12",
+   "kind": "normalize",
+   "normalized": "19851225",
+   "sha256": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "wire": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:56"
+  },
+  {
+   "id": "db-07",
+   "field": "db",
+   "input": "19851225",
+   "kind": "normalize",
+   "normalized": "19851225",
+   "sha256": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "wire": "011ae648144f9e2e4d435472b146cd1fcf26c3d2b75343c23b534e7ed8d4085a",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:96"
+  },
+  {
+   "id": "db-08",
+   "field": "db",
+   "input": "1/5/1990",
+   "kind": "normalize",
+   "normalized": "19900105",
+   "sha256": "a2ba94ba96db49d8302e23329e7064bd09cff4bea67d9db4083cdb55e2fd43ad",
+   "wire": "a2ba94ba96db49d8302e23329e7064bd09cff4bea67d9db4083cdb55e2fd43ad",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:193",
+   "note": "both numbers are 12 or less: the month comes first"
+  },
+  {
+   "id": "db-09",
+   "field": "db",
+   "input": "01/15/1990/extra",
+   "kind": "normalize",
+   "normalized": "19900115",
+   "sha256": "4747c382bedef489a190a6797e6f4451907b86511bdd49cfa8f9d4c1a78d8bac",
+   "wire": "4747c382bedef489a190a6797e6f4451907b86511bdd49cfa8f9d4c1a78d8bac",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:237"
+  },
+  {
+   "id": "db-10",
+   "field": "db",
+   "input": "29/02/2000",
+   "kind": "normalize",
+   "normalized": "20000229",
+   "sha256": "78958c155b420adeffb55186f1ff24a0cd544a1d9577e114e7793cc45f90ae01",
+   "wire": "78958c155b420adeffb55186f1ff24a0cd544a1d9577e114e7793cc45f90ae01",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:271"
+  },
+  {
+   "id": "db-11",
+   "field": "db",
+   "input": "15011990",
+   "kind": "normalize",
+   "normalized": "15011990",
+   "sha256": "85eef45ca228dfafc2d16ae25c3df9c11ca50e68856c0486645aea7d481ad8e1",
+   "wire": "85eef45ca228dfafc2d16ae25c3df9c11ca50e68856c0486645aea7d481ad8e1",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:318",
+   "note": "eight digits are taken as YYYYMMDD without a check"
+  },
+  {
+   "id": "db-12",
+   "field": "db",
+   "input": "02-29-2023",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:157",
+   "note": "not a calendar date"
+  },
+  {
+   "id": "db-13",
+   "field": "db",
+   "input": "01/15/90",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:186",
+   "note": "two-digit year"
+  },
+  {
+   "id": "db-14",
+   "field": "db",
+   "input": "01/15/1799",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:128",
+   "note": "before 1800"
+  },
+  {
+   "id": "db-15",
+   "field": "db",
+   "input": "January 15, 1990",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:223"
+  },
+  {
+   "id": "db-16",
+   "field": "db",
+   "input": "1501990",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:326"
+  },
+  {
+   "id": "db-17",
+   "field": "db",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/DOBUtilsTest.php:209"
+  },
+  {
+   "id": "db-18",
+   "field": "db",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/DOBUtils.php getNormalizedDOB",
+   "note": "already hashed"
+  },
+  {
+   "id": "ge-01",
+   "field": "ge",
+   "input": "male",
+   "kind": "normalize",
+   "normalized": "m",
+   "sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "wire": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 31)"
+  },
+  {
+   "id": "ge-02",
+   "field": "ge",
+   "input": "Male",
+   "kind": "normalize",
+   "normalized": "m",
+   "sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "wire": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 32)"
+  },
+  {
+   "id": "ge-03",
+   "field": "ge",
+   "input": "Boy",
+   "kind": "normalize",
+   "normalized": "m",
+   "sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "wire": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 33)"
+  },
+  {
+   "id": "ge-04",
+   "field": "ge",
+   "input": "M",
+   "kind": "normalize",
+   "normalized": "m",
+   "sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "wire": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 34)"
+  },
+  {
+   "id": "ge-05",
+   "field": "ge",
+   "input": "m",
+   "kind": "normalize",
+   "normalized": "m",
+   "sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "wire": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 35)"
+  },
+  {
+   "id": "ge-06",
+   "field": "ge",
+   "input": "Girl",
+   "kind": "normalize",
+   "normalized": "f",
+   "sha256": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "wire": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 36)"
+  },
+  {
+   "id": "ge-07",
+   "field": "ge",
+   "input": "        Woman         ",
+   "kind": "normalize",
+   "normalized": "f",
+   "sha256": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "wire": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 37)"
+  },
+  {
+   "id": "ge-08",
+   "field": "ge",
+   "input": "Female",
+   "kind": "normalize",
+   "normalized": "f",
+   "sha256": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "wire": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 38)"
+  },
+  {
+   "id": "ge-09",
+   "field": "ge",
+   "input": "female",
+   "kind": "normalize",
+   "normalized": "f",
+   "sha256": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "wire": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 39)"
+  },
+  {
+   "id": "ge-10",
+   "field": "ge",
+   "input": "F",
+   "kind": "normalize",
+   "normalized": "f",
+   "sha256": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "wire": "252f10c83610ebca1a059c0bae8255eba2f95be4d1d7bcfa89d7248a82d9f111",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:96"
+  },
+  {
+   "id": "ge-11",
+   "field": "ge",
+   "input": "unknown",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:312"
+  },
+  {
+   "id": "ge-12",
+   "field": "ge",
+   "input": "non-binary",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:319"
+  },
+  {
+   "id": "ge-13",
+   "field": "ge",
+   "input": "other",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:326"
+  },
+  {
+   "id": "ge-14",
+   "field": "ge",
+   "input": "males",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:545",
+   "note": "only a whole word matches"
+  },
+  {
+   "id": "ge-15",
+   "field": "ge",
+   "input": "",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/GenderUtilsTest.php:333"
+  },
+  {
+   "id": "ge-16",
+   "field": "ge",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/GenderUtils.php getNormalizedGender",
+   "note": "already hashed"
+  },
+  {
+   "id": "external_id-01",
+   "field": "external_id",
+   "input": "12345",
+   "kind": "normalize",
+   "normalized": "12345",
+   "sha256": "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+   "wire": "5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 44)"
+  },
+  {
+   "id": "external_id-02",
+   "field": "external_id",
+   "input": "abc-12345",
+   "kind": "normalize",
+   "normalized": "abc-12345",
+   "sha256": "5fd46f3eb53076b2ee80c6a585a4c9ac06d522efa27b8957f79e24aece2820b6",
+   "wire": "5fd46f3eb53076b2ee80c6a585a4c9ac06d522efa27b8957f79e24aece2820b6",
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (linked CSV '314008612_2367937923355843_814664035015443172_n.csv', row 45)"
+  },
+  {
+   "id": "external_id-03",
+   "field": "external_id",
+   "input": "USER123",
+   "kind": "normalize",
+   "normalized": "user123",
+   "sha256": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "wire": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ExternalIDUtilsTest.php:40",
+   "note": "lowercased"
+  },
+  {
+   "id": "external_id-04",
+   "field": "external_id",
+   "input": "user   123",
+   "kind": "normalize",
+   "normalized": "user123",
+   "sha256": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "wire": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ExternalIDUtilsTest.php:88",
+   "note": "inner whitespace is removed"
+  },
+  {
+   "id": "external_id-05",
+   "field": "external_id",
+   "input": " \t\n user123 \t\n ",
+   "kind": "normalize",
+   "normalized": "user123",
+   "sha256": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "wire": "e606e38b0d8c19b24cf0ee3808183162ea7cd63ff7912dbb22b5e803286b4446",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ExternalIDUtilsTest.php:112"
+  },
+  {
+   "id": "external_id-06",
+   "field": "external_id",
+   "input": "user@domain.com",
+   "kind": "normalize",
+   "normalized": "user@domain.com",
+   "sha256": "f7ee5ec7312165148b69fcca1d29075b14b8aef0b5048a332b18b88d09069fb7",
+   "wire": "f7ee5ec7312165148b69fcca1d29075b14b8aef0b5048a332b18b88d09069fb7",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ExternalIDUtilsTest.php:144",
+   "note": "punctuation is kept"
+  },
+  {
+   "id": "external_id-07",
+   "field": "external_id",
+   "input": "550E8400-E29B-41D4-A716-446655440000",
+   "kind": "normalize",
+   "normalized": "550e8400-e29b-41d4-a716-446655440000",
+   "sha256": "a3a9e1ed9732cab28868127be00f1ce921acaefdd5c3b23a6e9e0072bd9c1a34",
+   "wire": "a3a9e1ed9732cab28868127be00f1ce921acaefdd5c3b23a6e9e0072bd9c1a34",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/StringUtils.php getNormalizedExternalID",
+   "note": "a UUID with dashes is lowercased and hashed"
+  },
+  {
+   "id": "external_id-08",
+   "field": "external_id",
+   "input": "550e8400e29b41d4a716446655440000",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "550e8400e29b41d4a716446655440000",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/SharedUtils.php:24 (SHA_256_OR_MD5_REGEX)",
+   "note": "32 hex characters look like an MD5: sent as is, unhashed"
+  },
+  {
+   "id": "external_id-09",
+   "field": "external_id",
+   "input": "ab",
+   "kind": "normalize",
+   "normalized": "ab",
+   "sha256": "75e7cf7e9bf896d878d3b49a7225fc0ef80d9b03356eb6d783bb276e67afe8fa",
+   "wire": "75e7cf7e9bf896d878d3b49a7225fc0ef80d9b03356eb6d783bb276e67afe8fa",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/commonUtil.js STRIP_WHITESPACE_REGEX",
+   "note": "U+0085 (next line) is not whitespace in JavaScript and stays; PHP's \\s under /u removes it",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "normalized": "ab",
+     "sha256": "fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603"
+    }
+   ],
+   "follows": "sdk-node"
+  },
+  {
+   "id": "external_id-10",
+   "field": "external_id",
+   "input": "   ",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/StringUtils.php getNormalizedExternalID"
+  },
+  {
+   "id": "external_id-11",
+   "field": "external_id",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:75",
+   "note": "already hashed"
+  },
+  {
+   "id": "em-27",
+   "field": "em",
+   "input": "  a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.not-b64!  ",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.not-b64!",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:92-106; facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/PIIUtil.js:45-55",
+   "note": "a hash, a dot and any eight characters count as hashed by the parameter builder: trimmed and sent unchanged"
+  },
+  {
+   "id": "zp-18",
+   "field": "zp",
+   "input": "é",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/ZipCodeUtils.php (mb_strlen); facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/zipCodeUtil.js (length)",
+   "note": "one code point is fewer than two characters in every unit: dropped"
+  },
+  {
+   "id": "zp-19",
+   "field": "zp",
+   "input": "😀",
+   "kind": "drop",
+   "normalized": null,
+   "sha256": null,
+   "wire": null,
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/ZipCodeUtils.php (mb_strlen)",
+   "note": "the length is counted in code points: one code point outside the BMP is dropped. The Node builder counts UTF-16 units (two) and keeps it",
+   "others": [
+    {
+     "authority": "sdk-node",
+     "normalized": "😀",
+     "sha256": "f0443a342c5ef54783a111b51ba56c938e474c32324d90c3a60c9c8e3a37e2d9"
+    }
+   ],
+   "follows": "sdk-php"
+  },
+  {
+   "id": "db-19",
+   "field": "db",
+   "input": "01-1990-02",
+   "kind": "normalize",
+   "normalized": "19900201",
+   "sha256": "da46d11754d3613222df07510993fc17f1959aa7bae47295e3f8a6550bc06426",
+   "wire": "da46d11754d3613222df07510993fc17f1959aa7bae47295e3f8a6550bc06426",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/dobUtil.js:43-61; facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/DOBUtils.php",
+   "note": "year in the middle: the third group is the month unless it is over 12"
+  },
+  {
+   "id": "db-20",
+   "field": "db",
+   "input": "02-1990-13",
+   "kind": "normalize",
+   "normalized": "19900213",
+   "sha256": "0c6c91554767450c6bf96c0a7a142ce47d0d32cca207f6dd92d1c0983437cd5d",
+   "wire": "0c6c91554767450c6bf96c0a7a142ce47d0d32cca207f6dd92d1c0983437cd5d",
+   "source": "facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/dobUtil.js:43-61",
+   "note": "year in the middle, third group over 12: the first group is the month"
+  },
+  {
+   "id": "external_id-12",
+   "field": "external_id",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.1234567",
+   "kind": "normalize",
+   "normalized": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.1234567",
+   "sha256": "879e366389fcb1c524d6dbdb0833840192c627b0cd2a2fb2c1e7ef8adefe3c5f",
+   "wire": "879e366389fcb1c524d6dbdb0833840192c627b0cd2a2fb2c1e7ef8adefe3c5f",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:92-106 (isAlreadyNormalizedAndHashedByParamBuilder)",
+   "note": "seven characters after the dot are no appendix: the whole value is normalized and hashed"
+  },
+  {
+   "id": "external_id-13",
+   "field": "external_id",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀",
+   "kind": "normalize",
+   "normalized": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀",
+   "sha256": "5274e81ae2ade04e13dc89741b69aa8250ec9e6440805c65bc0a89511117bfa7",
+   "wire": "5274e81ae2ade04e13dc89741b69aa8250ec9e6440805c65bc0a89511117bfa7",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:92-106 (mb_strlen); facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/PIIUtil.js:45-55 (length)",
+   "note": "four code points after the dot are no appendix (the length is counted in code points, as the PHP package does): the whole value is normalized and hashed. The Node package counts eight UTF-16 units and sends the value unchanged",
+   "others": [
+    {
+     "authority": "sdk-node",
+     "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀"
+    }
+   ],
+   "follows": "sdk-php"
+  },
+  {
+   "id": "external_id-14",
+   "field": "external_id",
+   "input": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀😀😀😀😀",
+   "kind": "prehashed",
+   "normalized": null,
+   "sha256": null,
+   "wire": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀😀😀😀😀",
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/piiUtil/PIIUtils.php:92-106 (mb_strlen); facebook/capi-param-builder@08cf920 nodejs/capi-param-builder/src/piiUtil/PIIUtil.js:45-55 (length)",
+   "note": "eight code points after the dot count as an appendix: sent unchanged. The Node package counts sixteen UTF-16 units and hashes the whole value",
+   "others": [
+    {
+     "authority": "sdk-node",
+     "normalized": "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3.😀😀😀😀😀😀😀😀",
+     "sha256": "6a595cb60172df14171bfb078e8c0f4fccfa419ff97f301df3a59ecdf5346e3d",
+     "wire": "6a595cb60172df14171bfb078e8c0f4fccfa419ff97f301df3a59ecdf5346e3d"
+    }
+   ],
+   "follows": "sdk-php"
+  }
+ ],
+ "tables": {
+  "st": {
+   "alabama": "al",
+   "alaska": "ak",
+   "alberta": "ab",
+   "arizona": "az",
+   "arkansas": "ar",
+   "britishcolumbia": "bc",
+   "california": "ca",
+   "colorado": "co",
+   "connecticut": "ct",
+   "delaware": "de",
+   "florida": "fl",
+   "georgia": "ga",
+   "hawaii": "hi",
+   "idaho": "id",
+   "illinois": "il",
+   "indiana": "in",
+   "iowa": "ia",
+   "kansas": "ks",
+   "kentucky": "ky",
+   "louisiana": "la",
+   "maine": "me",
+   "manitoba": "mb",
+   "maryland": "md",
+   "massachusetts": "ma",
+   "michigan": "mi",
+   "minnesota": "mn",
+   "mississippi": "ms",
+   "missouri": "mo",
+   "montana": "mt",
+   "nebraska": "ne",
+   "nevada": "nv",
+   "newbrunswick": "nb",
+   "newfoundlandandlabrador": "nl",
+   "newhampshire": "nh",
+   "newjersey": "nj",
+   "newmexico": "nm",
+   "newyork": "ny",
+   "northcarolina": "nc",
+   "northdakota": "nd",
+   "northwestterritories": "nt",
+   "novascotia": "ns",
+   "nunavut": "nu",
+   "ohio": "oh",
+   "oklahoma": "ok",
+   "ontario": "on",
+   "oregon": "or",
+   "pennsylvania": "pa",
+   "princeedwardisland": "pe",
+   "quebec": "qc",
+   "rhodeisland": "ri",
+   "saskatchewan": "sk",
+   "southcarolina": "sc",
+   "southdakota": "sd",
+   "tennessee": "tn",
+   "texas": "tx",
+   "utah": "ut",
+   "vermont": "vt",
+   "virginia": "va",
+   "washington": "wa",
+   "westvirginia": "wv",
+   "wisconsin": "wi",
+   "wyoming": "wy",
+   "yukon": "yt"
+  },
+  "country": {
+   "afghanistan": "af",
+   "alandislands": "ax",
+   "albania": "al",
+   "algeria": "dz",
+   "americansamoa": "as",
+   "andorra": "ad",
+   "angola": "ao",
+   "anguilla": "ai",
+   "antarctica": "aq",
+   "antiguaandbarbuda": "ag",
+   "argentina": "ar",
+   "armenia": "am",
+   "aruba": "aw",
+   "australia": "au",
+   "austria": "at",
+   "azerbaijan": "az",
+   "bahamas": "bs",
+   "bahrain": "bh",
+   "bangladesh": "bd",
+   "barbados": "bb",
+   "belarus": "by",
+   "belgium": "be",
+   "belize": "bz",
+   "benin": "bj",
+   "bermuda": "bm",
+   "bhutan": "bt",
+   "bolivia": "bo",
+   "boliviaplurinationalstateof": "bo",
+   "bonairesinteustatinsandsaba": "bq",
+   "bosniaandherzegovina": "ba",
+   "botswana": "bw",
+   "bouvetisland": "bv",
+   "brazil": "br",
+   "britishindianoceanterritory": "io",
+   "brunei": "bn",
+   "bruneidarussalam": "bn",
+   "bulgaria": "bg",
+   "burkinafaso": "bf",
+   "burundi": "bi",
+   "cambodia": "kh",
+   "cameroon": "cm",
+   "canada": "ca",
+   "capeverde": "cv",
+   "caymanislands": "ky",
+   "centralafricanrepublic": "cf",
+   "chad": "td",
+   "chile": "cl",
+   "china": "cn",
+   "christmasisland": "cx",
+   "cocoskeelingislands": "cc",
+   "colombia": "co",
+   "comoros": "km",
+   "congo": "cg",
+   "congothedemocraticrepublicofthe": "cd",
+   "cookislands": "ck",
+   "costarica": "cr",
+   "cotedivoire": "ci",
+   "croatia": "hr",
+   "cuba": "cu",
+   "curacao": "cw",
+   "cyprus": "cy",
+   "czechrepublic": "cz",
+   "democraticrepublicofthecongo": "cd",
+   "denmark": "dk",
+   "djibouti": "dj",
+   "dominica": "dm",
+   "dominicanrepublic": "do",
+   "easttimor": "tl",
+   "ecuador": "ec",
+   "egypt": "eg",
+   "elsalvador": "sv",
+   "equatorialguinea": "gq",
+   "eritrea": "er",
+   "estonia": "ee",
+   "eswatini": "sz",
+   "ethiopia": "et",
+   "falklandislandsmalvinas": "fk",
+   "faroeislands": "fo",
+   "fiji": "fj",
+   "finland": "fi",
+   "france": "fr",
+   "frenchguiana": "gf",
+   "frenchpolynesia": "pf",
+   "frenchsouthernterritories": "tf",
+   "gabon": "ga",
+   "gambia": "gm",
+   "georgia": "ge",
+   "germany": "de",
+   "ghana": "gh",
+   "gibraltar": "gi",
+   "greece": "gr",
+   "greenland": "gl",
+   "grenada": "gd",
+   "guadeloupe": "gp",
+   "guam": "gu",
+   "guatemala": "gt",
+   "guernsey": "gg",
+   "guinea": "gn",
+   "guineabissau": "gw",
+   "guyana": "gy",
+   "haiti": "ht",
+   "heardislandandmcdonaldislands": "hm",
+   "holyseevaticancitystate": "va",
+   "honduras": "hn",
+   "hongkong": "hk",
+   "hungary": "hu",
+   "iceland": "is",
+   "ind": "in",
+   "india": "in",
+   "indonesia": "id",
+   "iran": "ir",
+   "iranislamicrepublicof": "ir",
+   "iraq": "iq",
+   "ireland": "ie",
+   "isleofman": "im",
+   "israel": "il",
+   "italy": "it",
+   "ivorycoast": "ci",
+   "jamaica": "jm",
+   "japan": "jp",
+   "jersey": "je",
+   "jordan": "jo",
+   "kazakhstan": "kz",
+   "kenya": "ke",
+   "kiribati": "ki",
+   "koreademocraticpeoplesrepublicof": "kp",
+   "korearepublicof": "kr",
+   "kuwait": "kw",
+   "kyrgyzstan": "kg",
+   "laopeoplesdemocraticrepublic": "la",
+   "laos": "la",
+   "latvia": "lv",
+   "lebanon": "lb",
+   "lesotho": "ls",
+   "liberia": "lr",
+   "libya": "ly",
+   "liechtenstein": "li",
+   "lithuania": "lt",
+   "luxembourg": "lu",
+   "macao": "mo",
+   "macedonia": "mk",
+   "macedoniatheformeryugoslavrepublicof": "mk",
+   "madagascar": "mg",
+   "malawi": "mw",
+   "malaysia": "my",
+   "maldives": "mv",
+   "mali": "ml",
+   "malta": "mt",
+   "marshallislands": "mh",
+   "martinique": "mq",
+   "mauritania": "mr",
+   "mauritius": "mu",
+   "mayotte": "yt",
+   "mexico": "mx",
+   "micronesia": "fm",
+   "micronesiafederatedstatesof": "fm",
+   "moldova": "md",
+   "moldovarepublicof": "md",
+   "monaco": "mc",
+   "mongolia": "mn",
+   "montenegro": "me",
+   "montserrat": "ms",
+   "morocco": "ma",
+   "mozambique": "mz",
+   "myanmar": "mm",
+   "namibia": "na",
+   "nauru": "nr",
+   "nepal": "np",
+   "netherlands": "nl",
+   "newcaledonia": "nc",
+   "newzealand": "nz",
+   "nicaragua": "ni",
+   "niger": "ne",
+   "nigeria": "ng",
+   "niue": "nu",
+   "norfolkisland": "nf",
+   "northernmarianaislands": "mp",
+   "northkorea": "kp",
+   "norway": "no",
+   "oman": "om",
+   "pakistan": "pk",
+   "palau": "pw",
+   "palestine": "ps",
+   "palestinestateof": "ps",
+   "panama": "pa",
+   "papuanewguinea": "pg",
+   "paraguay": "py",
+   "peru": "pe",
+   "philippines": "ph",
+   "pitcairn": "pn",
+   "poland": "pl",
+   "portugal": "pt",
+   "puertorico": "pr",
+   "qatar": "qa",
+   "reunion": "re",
+   "romania": "ro",
+   "russia": "ru",
+   "russianfederation": "ru",
+   "rwanda": "rw",
+   "saintbarthelemy": "bl",
+   "sainthelenaascensionandtristandacunha": "sh",
+   "saintkittsandnevis": "kn",
+   "saintlucia": "lc",
+   "saintmartinfrenchpart": "mf",
+   "saintpierreandmiquelon": "pm",
+   "saintvincentandthegrenadines": "vc",
+   "samoa": "ws",
+   "sanmarino": "sm",
+   "saotomeandprincipe": "st",
+   "saudiarabia": "sa",
+   "senegal": "sn",
+   "serbia": "rs",
+   "seychelles": "sc",
+   "sierraleone": "sl",
+   "singapore": "sg",
+   "sintmaartenductchpart": "sx",
+   "slovakia": "sk",
+   "slovenia": "si",
+   "solomonislands": "sb",
+   "somalia": "so",
+   "southafrica": "za",
+   "southgeorgiaandthesouthsandwichislands": "gs",
+   "southkorea": "kr",
+   "southsudan": "ss",
+   "spain": "es",
+   "srilanka": "lk",
+   "sudan": "sd",
+   "suriname": "sr",
+   "svalbardandjanmayen": "sj",
+   "swaziland": "sz",
+   "sweden": "se",
+   "switzerland": "ch",
+   "syria": "sy",
+   "syrianarabrepublic": "sy",
+   "taiwan": "tw",
+   "taiwanprovinceofchina": "tw",
+   "tajikistan": "tj",
+   "tanzania": "tz",
+   "tanzaniaunitedrepublicof": "tz",
+   "thailand": "th",
+   "timorleste": "tl",
+   "togo": "tg",
+   "tokelau": "tk",
+   "tonga": "to",
+   "trinidadandtobago": "tt",
+   "tunisia": "tn",
+   "turkey": "tr",
+   "turkmenistan": "tm",
+   "turksandcaicosislands": "tc",
+   "tuvalu": "tv",
+   "uganda": "ug",
+   "ukraine": "ua",
+   "unitedarabemirates": "ae",
+   "unitedkingdom": "gb",
+   "unitedstates": "us",
+   "unitedstatesminoroutlyingislands": "um",
+   "unitedstatesofamerica": "us",
+   "uruguay": "uy",
+   "usa": "us",
+   "uzbekistan": "uz",
+   "vanuatu": "vu",
+   "vatican": "va",
+   "venezuela": "ve",
+   "venezuelabolivarianrepublicof": "ve",
+   "vietnam": "vn",
+   "virginislandsbritish": "vg",
+   "virginislandsus": "vi",
+   "wallisandfutuna": "wf",
+   "westernsahara": "eh",
+   "yemen": "ye",
+   "zambia": "zm",
+   "zimbabwe": "zw"
+  },
+  "ge": {
+   "m": [
+    "man",
+    "male",
+    "boy",
+    "gentleman",
+    "guy",
+    "sir",
+    "mister",
+    "mr",
+    "son",
+    "father",
+    "dad",
+    "daddy",
+    "papa",
+    "uncle",
+    "nephew",
+    "brother",
+    "husband",
+    "boyfriend",
+    "groom",
+    "widower",
+    "king",
+    "prince",
+    "duke",
+    "count",
+    "emperor",
+    "god",
+    "lord",
+    "lad",
+    "fellow",
+    "chap",
+    "bloke",
+    "dude",
+    "he",
+    "him",
+    "his",
+    "himself",
+    "m"
+   ],
+   "f": [
+    "woman",
+    "female",
+    "girl",
+    "lady",
+    "miss",
+    "ms",
+    "mrs",
+    "madam",
+    "ma'am",
+    "daughter",
+    "mother",
+    "mom",
+    "mama",
+    "mommy",
+    "aunt",
+    "niece",
+    "sister",
+    "wife",
+    "girlfriend",
+    "bride",
+    "widow",
+    "queen",
+    "princess",
+    "duchess",
+    "countess",
+    "empress",
+    "goddess",
+    "maiden",
+    "lass",
+    "gal",
+    "chick",
+    "dame",
+    "belle",
+    "she",
+    "her",
+    "hers",
+    "herself",
+    "f"
+   ]
+  }
+ },
+ "cookies": [
+  {
+   "id": "fbc-new",
+   "host": "www.example.com",
+   "query": "fbclid=IwAR2F4-dbP0l7Mn1IawQQGCINEz7PYXQvwjNwB_qa2ofrHyiLjcbCRxTDMgk",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.IwAR2F4-dbP0l7Mn1IawQQGCINEz7PYXQvwjNwB_qa2ofrHyiLjcbCRxTDMgk",
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.IwAR2F4-dbP0l7Mn1IawQQGCINEz7PYXQvwjNwB_qa2ofrHyiLjcbCRxTDMgk"
+     },
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (2. Format ClickID; 3. Store ClickID); facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:291-332",
+   "note": "no cookies: both are created, on the registrable domain, index 1, for 90 days; the click ID keeps its case"
+  },
+  {
+   "id": "fbc-kept-same-click",
+   "host": "www.example.com",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.123.abc",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ParamBuilderTest.php:501; https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (3. Store ClickID: only set the cookie if the fbclid differs)",
+   "note": "same click ID as the cookie: the cookie and its time stay"
+  },
+  {
+   "id": "fbc-replaced-new-click",
+   "host": "www.example.com",
+   "query": "fbclid=NEW",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.NEW",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.NEW"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:246-266 (shouldUpdateFbc); https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (3. Store ClickID)"
+  },
+  {
+   "id": "cookies-kept",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.1554763741205.AbCdEfGhIjKlMnOpQrStUvWxYz1234567890",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1554763741205.AbCdEfGhIjKlMnOpQrStUvWxYz1234567890",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/customer-information-parameters (`fbc` and `fbp` rows: the example values); facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ParamBuilderTest.php:484",
+   "note": "valid cookies are sent as they are and nothing is set"
+  },
+  {
+   "id": "cookies-with-appendix-kept",
+   "host": "www.example.com",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc.AQYBAQAA",
+    "_fbp": "fb.1.1596403881668.1116446470.Ag"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.123.abc.AQYBAQAA",
+    "fbp": "fb.1.1596403881668.1116446470.Ag",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:81-111 (validateAppendix), :255-263",
+   "note": "a fifth segment written by Meta's parameter builder is valid and kept; the click ID is the fourth segment"
+  },
+  {
+   "id": "fbc-malformed-six-segments",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc.456.789",
+    "_fbp": "fb.1.123."
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ParamBuilderTest.php:459",
+   "note": "a malformed _fbc is not sent and not replaced without a click ID; a malformed _fbp is replaced"
+  },
+  {
+   "id": "fbc-malformed-replaced",
+   "host": "www.example.com",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.notatime.abc",
+    "_fbp": "fb.x.1.2"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.abc",
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:132-141 (fb.<digits>.<digits>.<payload>)",
+   "note": "the index and the time must be digits"
+  },
+  {
+   "id": "fbc-wrong-prefix",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "xx.1.123.abc",
+    "_fbp": "fb.1.123"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:124-141",
+   "note": "wrong prefix; three segments"
+  },
+  {
+   "id": "fbc-bad-appendix",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc.zz",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:148-156",
+   "note": "a fifth segment that is no appendix makes the cookie invalid"
+  },
+  {
+   "id": "fbclid-first-wins",
+   "host": "www.example.com",
+   "query": "fbclid=first&fbclid=second",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.first",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.first"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/CHANGELOG.md (Unreleased: the first fbclid query parameter wins); php/capi-param-builder/src/util/RequestContextAdaptor.php parseQueryString"
+  },
+  {
+   "id": "fbclid-from-referer",
+   "host": "www.example.com",
+   "query": "",
+   "referer": "https://www.example.com/landing?fbclid=test123",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.test123",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.test123"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/tests/ParamBuilderTest.php:329; facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "no fbclid in the request: the one in the Referer's query is used"
+  },
+  {
+   "id": "index-multi-label-suffix",
+   "host": "shop.example.co.uk",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 2,
+    "cookie_domain": "example.co.uk",
+    "fbc": "fb.2.1700000000000.abc",
+    "fbp_pattern": "^fb\\.2\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.co.uk",
+      "max_age": 7776000,
+      "value": "fb.2.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "example.co.uk",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.2\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:438-452 (index = dots in the eTLD+1); facebook/capi-param-builder@08cf920 php/CHANGELOG.md v1.3.2",
+   "note": "the index counts the dots of the cookie's domain: example.co.uk is 2"
+  },
+  {
+   "id": "index-apex",
+   "host": "example.com:8080",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.abc",
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (subdomainIndex: 'example.com' = 1); facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:486-515 (the port is removed)"
+  },
+  {
+   "id": "index-private-suffix",
+   "host": "shop.github.io",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 2,
+    "cookie_domain": "shop.github.io",
+    "fbc": "fb.2.1700000000000.abc",
+    "fbp_pattern": "^fb\\.2\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "shop.github.io",
+      "max_age": 7776000,
+      "value": "fb.2.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "shop.github.io",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.2\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:456-460 (the eTLD+1 comes from a resolver); https://publicsuffix.org/list/ (private section: github.io)",
+   "note": "the public suffix list's private section counts: github.io is a suffix, so the cookie belongs to shop.github.io"
+  },
+  {
+   "id": "index-localhost",
+   "host": "localhost:8000",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 0,
+    "cookie_domain": "localhost",
+    "fbc": "fb.0.1700000000000.abc",
+    "fbp_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "localhost",
+      "max_age": 7776000,
+      "value": "fb.0.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "localhost",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:442-447",
+   "note": "a host without a dot: index 0, and the Domain is the host"
+  },
+  {
+   "id": "index-ip",
+   "host": "127.0.0.1",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 0,
+    "cookie_domain": "127.0.0.1",
+    "fbc": "fb.0.1700000000000.abc",
+    "fbp_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "127.0.0.1",
+      "max_age": 7776000,
+      "value": "fb.0.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "127.0.0.1",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:442-447",
+   "note": "an IP address: index 0, and the Domain is the address"
+  },
+  {
+   "id": "index-ipv6",
+   "host": "[2001:db8::1]:8080",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 0,
+    "cookie_domain": "[2001:db8::1]",
+    "fbc": "fb.0.1700000000000.abc",
+    "fbp_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "[2001:db8::1]",
+      "max_age": 7776000,
+      "value": "fb.0.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "[2001:db8::1]",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.0\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:442-447, :486-520",
+   "note": "an IPv6 host with a port: index 0, and the Domain is the address in brackets. Go's net/http refuses to write this Domain and writes none"
+  },
+  {
+   "id": "host-is-a-public-suffix",
+   "host": "co.uk",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "co.uk",
+    "fbc": "fb.1.1700000000000.abc",
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "co.uk",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "co.uk",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:456-482 (without a resolver result the builder keeps a host of two labels); https://publicsuffix.org/list/",
+   "note": "a host that is itself a public suffix has no registrable domain: the Domain is the host and the index its dots. Browsers refuse such a cookie unless the page is on that exact host"
+  },
+  {
+   "id": "fbclid-with-dot-ignored",
+   "host": "www.example.com",
+   "query": "fbclid=a.b",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder has no such check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "a click ID with a dot would make a cookie that fails the format check on the next request, so it is ignored",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": "fb.1.1700000000000.a.b"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-bad-characters",
+   "host": "www.example.com",
+   "query": "fbclid=a%20b",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder has no such check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "the decoded value 'a b' has a character outside A-Z a-z 0-9 _ -: ignored",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": "fb.1.1700000000000.a b"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-invalid-no-fallback",
+   "host": "www.example.com",
+   "query": "fbclid=a.b",
+   "referer": "https://www.example.com/landing?fbclid=fromreferer",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder has no such check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "an invalid click ID in the query is not replaced by the Referer's",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": "fb.1.1700000000000.a.b"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-empty-uses-referer",
+   "host": "www.example.com",
+   "query": "fbclid=",
+   "referer": "https://www.example.com/?fbclid=referral",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.referral",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.referral"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-244 (isNonEmptyString, then the referer)",
+   "note": "an empty fbclid in the query: the Referer's is used"
+  },
+  {
+   "id": "fbclid-zero",
+   "host": "www.example.com",
+   "query": "fbclid=0",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.0",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.0"
+     }
+    ]
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder has no such check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "0 is a click ID like any other; the PHP package drops it",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": null
+    }
+   ]
+  },
+  {
+   "id": "fbclid-max-length",
+   "host": "www.example.com",
+   "query": "fbclid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    ]
+   },
+   "source": "rules.fbc of this file",
+   "note": "1000 characters is the longest click ID accepted"
+  },
+  {
+   "id": "fbclid-too-long",
+   "host": "www.example.com",
+   "query": "fbclid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder has no such check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-235",
+   "note": "1001 characters: ignored, so the cookie stays under the 4096-byte limit of browsers and servers",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": "fb.1.1700000000000.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ]
+  },
+  {
+   "id": "fbc-appendix-wrong-format",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc.aaaaaaaa",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:81-111 (validateAppendix)",
+   "note": "eight base64url characters whose first decoded byte is not 1: no appendix, so the cookie is invalid"
+  },
+  {
+   "id": "fbc-appendix-wrong-language",
+   "host": "www.example.com",
+   "query": "",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.abc.AQcBAQAA",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:81-111 (validateAppendix)",
+   "note": "decodes to 01 07 01 01 00 00: the second byte must be 1 to 6"
+  },
+  {
+   "id": "fbclid-numeric-replaces",
+   "host": "www.example.com",
+   "query": "fbclid=1",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470",
+    "_fbc": "fb.1.123.001"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.1",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.1"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:246-266 (shouldUpdateFbc compares with !=)",
+   "note": "the click ID is compared with the cookie's fourth segment as text: 1 is not 001, so the cookie is replaced. The PHP package compares loosely, finds the two numerically equal and keeps the cookie",
+   "others": [
+    {
+     "authority": "sdk-php",
+     "fbc": "fb.1.123.001"
+    }
+   ]
+  },
+  {
+   "id": "index-deep-subdomain",
+   "host": "a.b.example.com",
+   "query": "fbclid=abc",
+   "referer": null,
+   "cookies": {},
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.abc",
+    "fbp_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.abc"
+     },
+     {
+      "name": "_fbp",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value_pattern": "^fb\\.1\\.1700000000000\\.[0-9]{1,10}$"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:456-482; https://publicsuffix.org/list/",
+   "note": "the registrable domain comes from the public suffix list. The PHP package agrees when its resolver hook gives it that answer; with no resolver and no domain list it drops only the first label",
+   "others": [
+    {
+     "authority": "sdk-php-no-resolver",
+     "cookie_domain": "b.example.com",
+     "subdomain_index": 2,
+     "fbc": "fb.2.1700000000000.abc"
+    }
+   ]
+  }
+ ]
+}
