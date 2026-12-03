@@ -277,9 +277,15 @@ func TestGraphErrorDecoding(t *testing.T) {
 		{"empty body", httpclienttest.Status(500), metacapi.GraphError{Status: 500}},
 		{"error of the wrong shape", httpclienttest.JSON(map[string]any{"error": "nope"}).WithStatus(400), metacapi.GraphError{Status: 400}},
 		{"code beside a mistyped type", httpclienttest.Text(`{"error":{"code":190,"type":43,"message":"Invalid token"}}`).WithStatus(500),
-			metacapi.GraphError{Status: 500, Code: 190}},
+			metacapi.GraphError{Status: 500, Code: 190, Message: "Invalid token"}},
 		{"code beside a mistyped trace ID", httpclienttest.Text(`{"error":{"code":4,"error_subcode":7,"is_transient":true,"fbtrace_id":999}}`).WithStatus(400),
 			metacapi.GraphError{Status: 400, Code: 4, Subcode: 7, IsTransient: true}},
+		{"code beside a mistyped subcode", httpclienttest.Text(`{"error":{"code":190,"error_subcode":"bad","fbtrace_id":"good"}}`).WithStatus(500),
+			metacapi.GraphError{Status: 500, Code: 190, TraceID: "good"}},
+		{"code beside a mistyped transient flag", httpclienttest.Text(`{"error":{"code":4,"is_transient":"bad","error_subcode":7}}`).WithStatus(400),
+			metacapi.GraphError{Status: 400, Code: 4, Subcode: 7}},
+		{"trace ID beside a mistyped type", httpclienttest.Text(`{"error":{"code":190,"type":42,"fbtrace_id":"good"}}`).WithStatus(500),
+			metacapi.GraphError{Status: 500, Code: 190, TraceID: "good"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -349,6 +355,8 @@ func TestNotReceived(t *testing.T) {
 	}{
 		{"absent", httpclienttest.JSON(map[string]any{"fbtrace_id": "t"}), "(0 of 2)"},
 		{"malformed", httpclienttest.JSON(map[string]any{"events_received": "2"}), "(0 of 2)"},
+		{"malformed beside valid members", httpclienttest.Text(`{"events_received":"2","messages":[],"fbtrace_id":"t"}`), "(0 of 2)"},
+		{"fractional", httpclienttest.Text(`{"events_received":2.5}`), "(0 of 2)"},
 		{"not JSON", httpclienttest.Text("OK"), "(0 of 2)"},
 		{"zero", ok(0), "(0 of 2)"},
 		{"lower", ok(1), "(1 of 2)"},
@@ -483,6 +491,17 @@ func TestMalformedRedirect(t *testing.T) {
 	}
 }
 
+func TestApplicationHookErrorPassesUnchanged(t *testing.T) {
+	t.Parallel()
+	want := errors.New("the hook failed to parse Location header of its own")
+	ctx := loopbackApp(t, "http://127.0.0.1:1", httpDefaults(func(c *httpclient.Client) *httpclient.Client {
+		return c.BeforeSending(func(*http.Request) error { return want })
+	}))
+	if err := metacapi.Send(ctx, validEvent()); !errors.Is(err, want) {
+		t.Errorf("Send: %v, want the hook's error", err)
+	}
+}
+
 func TestTimeoutReachesTheRequest(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -571,13 +590,25 @@ func TestSentEvent(t *testing.T) {
 		}
 	}
 
-	l = &failingListener{}
-	client, _ = sendApp(t, httpclienttest.JSON(map[string]any{"events_received": 1, "messages": []string{"a note"}}), listen(l.listener()))
-	if err := metacapi.Send(client.Context(), validEvent()); err != nil {
-		t.Fatal(err)
-	}
-	if got := l.received(); len(got) != 1 || !slices.Equal(got[0].Messages, []string{"a note"}) {
-		t.Errorf("Sent events %+v, want Meta's messages", got)
+	// Each member of the answer is read on its own: a mistyped one leaves its siblings.
+	for _, tc := range []struct {
+		answer   string
+		messages []string
+		trace    string
+	}{
+		{`{"events_received":1,"messages":["a note"]}`, []string{"a note"}, ""},
+		{`{"events_received":1,"messages":{},"fbtrace_id":"good"}`, nil, "good"},
+		{`{"events_received":1,"messages":[{"a":1}],"fbtrace_id":"good"}`, nil, "good"},
+		{`{"events_received":1,"messages":["a note"],"fbtrace_id":99}`, []string{"a note"}, ""},
+	} {
+		l := &failingListener{}
+		client, _ := sendApp(t, httpclienttest.Text(tc.answer), listen(l.listener()))
+		if err := metacapi.Send(client.Context(), validEvent()); err != nil {
+			t.Fatalf("%s: %v", tc.answer, err)
+		}
+		if got := l.received(); len(got) != 1 || !slices.Equal(got[0].Messages, tc.messages) || got[0].TraceID != tc.trace {
+			t.Errorf("%s: Sent events %+v, want messages %v and trace %q", tc.answer, got, tc.messages, tc.trace)
+		}
 	}
 }
 

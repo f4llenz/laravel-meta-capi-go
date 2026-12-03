@@ -314,6 +314,11 @@ A 2xx answer must confirm every event in `events_received`. Otherwise the error 
 `metacapi.ErrNotReceived` and is retried. Connection errors and timeouts are a
 `*httpclient.ConnectionError` and are retried too.
 
+A redirect is not followed. One with a readable `Location` is a `*GraphError` with its 3xx status.
+One whose `Location` cannot be read is a plain error, which fails at once. The error does not
+quote the `Location`, because it can echo the request and its access token. With debug logging on,
+the framework's own log line for the request still shows it; the package cannot change that line.
+
 Each answer is sorted by the first row that matches:
 
 | Order | Answer | Class | The queued job |

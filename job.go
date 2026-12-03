@@ -128,13 +128,17 @@ func (j SendEvents) Failed(ctx context.Context, err error) error {
 		f.EventIDs = idsOf(fresh)
 		if errors.Is(err, ErrDisabled) && len(expired) > 0 {
 			// Handle failed before it reported the events past Meta's age limit.
-			dispatch(ctx, Failed{EventIDs: idsOf(expired), Error: ErrExpired.Error(), Expired: true})
+			ids := idsOf(expired)
+			slog.WarnContext(ctx, "metacapi: dropped events past Meta's age limit", "event_ids", ids)
+			dispatch(ctx, Failed{EventIDs: ids, Error: ErrExpired.Error(), Expired: true})
 		}
 	}
 	if graph, ok := errors.AsType[*GraphError](err); ok {
 		f.Status, f.Code, f.Subcode = graph.Status, graph.Code, graph.Subcode
 	}
-	dispatch(ctx, f)
+	if len(f.EventIDs) > 0 { // every event had expired and was reported as such
+		dispatch(ctx, f)
+	}
 	return nil
 }
 

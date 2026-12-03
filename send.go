@@ -157,7 +157,7 @@ func (c *Client) post(ctx context.Context, cfg Config, events []jsontext.Value) 
 		res, err = status.Response, nil
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "failed to parse Location header") {
+		if conn, ok := errors.AsType[*httpclient.ConnectionError](err); ok && strings.Contains(conn.Error(), "failed to parse Location header") {
 			// Go reads a redirect's Location before the rule above runs, and its error quotes the
 			// Location, which can echo the form and its access token. The same request fails again.
 			return answer{}, errors.New("metacapi: Meta answered a redirect whose Location can't be read")
@@ -168,22 +168,12 @@ func (c *Client) post(ctx context.Context, cfg Config, events []jsontext.Value) 
 		return answer{}, graphError(ctx, res)
 	}
 
-	// The count and the optional fields are decoded apart, so a mistyped optional field does not
-	// erase the count.
-	var counted struct {
-		Received jsontext.Value `json:"events_received"`
-	}
-	var optional struct {
-		Messages []string `json:"messages"`
-		TraceID  string   `json:"fbtrace_id"`
-	}
+	// Each member is decoded on its own, so a mistyped one does not erase the others.
+	m := members(res.Body)
 	got := answer{}
-	if json.Unmarshal(res.Body, &counted) == nil && json.Unmarshal(counted.Received, &got.received) != nil {
-		got.received = 0
-	}
-	if json.Unmarshal(res.Body, &optional) == nil {
-		got.messages, got.traceID = optional.Messages, optional.TraceID
-	}
+	member(m, "events_received", &got.received)
+	member(m, "messages", &got.messages)
+	member(m, "fbtrace_id", &got.traceID)
 	if got.received != len(events) {
 		return got, &notReceivedError{got: got.received, want: len(events)}
 	}
@@ -254,35 +244,38 @@ func classOf(err error) class {
 // graphError decodes a failed answer.
 func graphError(ctx context.Context, res *httpclient.Response) *GraphError {
 	e := &GraphError{Status: res.Status}
-	// The fields that classify the answer are decoded apart from the text fields, so a mistyped
-	// text field does not erase the code.
-	var classed struct {
-		Error *struct {
-			Code        int  `json:"code"`
-			Subcode     int  `json:"error_subcode"`
-			IsTransient bool `json:"is_transient"`
-		} `json:"error"`
-	}
-	var text struct {
-		Error *struct {
-			Message     string `json:"message"`
-			Type        string `json:"type"`
-			UserTitle   string `json:"error_user_title"`
-			UserMessage string `json:"error_user_msg"`
-			TraceID     string `json:"fbtrace_id"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(res.Body, &classed) == nil && classed.Error != nil {
-		e.Code, e.Subcode, e.IsTransient = classed.Error.Code, classed.Error.Subcode, classed.Error.IsTransient
-	}
-	if json.Unmarshal(res.Body, &text) == nil && text.Error != nil {
-		b := text.Error
-		e.Message, e.Type, e.UserTitle, e.UserMessage, e.TraceID = b.Message, b.Type, b.UserTitle, b.UserMessage, b.TraceID
-	}
+	// Each member is decoded on its own, so a mistyped one does not erase the others.
+	m := members(members(res.Body)["error"])
+	member(m, "code", &e.Code)
+	member(m, "error_subcode", &e.Subcode)
+	member(m, "is_transient", &e.IsTransient)
+	member(m, "type", &e.Type)
+	member(m, "message", &e.Message)
+	member(m, "error_user_title", &e.UserTitle)
+	member(m, "error_user_msg", &e.UserMessage)
+	member(m, "fbtrace_id", &e.TraceID)
 	if e.class() != classPermanent {
 		e.RetryAfter = retryAfter(ctx, res.Header.Get("Retry-After"))
 	}
 	return e
+}
+
+// members returns the members of a JSON object, each still encoded; nil when data is not one.
+func members(data []byte) map[string]jsontext.Value {
+	var m map[string]jsontext.Value
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	return m
+}
+
+// member decodes the member name of m into v. v keeps its value when the member is absent or of
+// another type.
+func member[T any](m map[string]jsontext.Value, name string, v *T) {
+	var decoded T
+	if raw, ok := m[name]; ok && json.Unmarshal(raw, &decoded) == nil {
+		*v = decoded
+	}
 }
 
 // retryAfter reads a Retry-After value: whole seconds or an HTTP date. Anything else, or a date

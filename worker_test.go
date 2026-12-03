@@ -1,8 +1,10 @@
 package metacapi_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -298,6 +300,32 @@ func TestWorkerDisabledReportsExpiredEvents(t *testing.T) {
 	})
 	if len(got) != 2 || !expired || !disabled {
 		t.Errorf("Failed events %+v, want aged reported expired and fresh reported disabled", got)
+	}
+}
+
+// TestWorkerDisabledAllExpired is not parallel: it replaces the default logger, which the package
+// logs to.
+func TestWorkerDisabledAllExpired(t *testing.T) {
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+
+	client, fake := workerApp(t, metacapi.New(), laraveltest.Env(map[string]string{"META_CAPI_ENABLED": "false"}))
+	client.TravelTo(jobNow)
+	job := jobOf(t, client.Context(), fiveTries, eventsWithIDs("aged")...)
+	job.Events[0].Expires = jobNow.Unix()
+	recorded := eventtest.New(client, eventtest.Only(metacapi.Failed{}))
+	if _, err := queue.Dispatch(client.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	work(client, 1)
+	fake.AssertNothingSent()
+	if got := recorded.Dispatched[metacapi.Failed](); len(got) != 1 || !got[0].Expired || !slices.Equal(got[0].EventIDs, []string{"aged"}) {
+		t.Errorf("Failed events %+v, want only the expiry report for aged", got)
+	}
+	if log := logs.String(); !strings.Contains(log, "dropped events past Meta's age limit") || !strings.Contains(log, "event_ids=[aged]") {
+		t.Errorf("log %q, want the expiry warning", logs.String())
 	}
 }
 
