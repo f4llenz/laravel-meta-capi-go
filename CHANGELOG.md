@@ -2,9 +2,9 @@
 
 All notable changes will be documented here.
 
-## Unreleased
+## v0.1.0 - 2026-12-03
 
-- First version, for Laravel Go `v0.1.2` and Graph API `v27.0`. `Send` posts events to the Meta
+- First release, for Laravel Go `v0.1.2` and Graph API `v27.0`. `Send` posts events to the Meta
   Conversions API now and `Queue` sends them from the `metacapi.send` job, in batches, with retries
   sorted by Meta's error codes. Customer data is normalised and hashed as Meta's capi-param-builder
   does at `08cf920`. A global middleware reads and writes the `_fbp` and `_fbc` cookies, with a
