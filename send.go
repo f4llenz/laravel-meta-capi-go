@@ -157,23 +157,32 @@ func (c *Client) post(ctx context.Context, cfg Config, events []jsontext.Value) 
 		res, err = status.Response, nil
 	}
 	if err != nil {
+		if strings.Contains(err.Error(), "failed to parse Location header") {
+			// Go reads a redirect's Location before the rule above runs, and its error quotes the
+			// Location, which can echo the form and its access token. The same request fails again.
+			return answer{}, errors.New("metacapi: Meta answered a redirect whose Location can't be read")
+		}
 		return answer{}, err
 	}
 	if !res.Successful() {
 		return answer{}, graphError(ctx, res)
 	}
 
-	var body struct {
+	// The count and the optional fields are decoded apart, so a mistyped optional field does not
+	// erase the count.
+	var counted struct {
 		Received jsontext.Value `json:"events_received"`
-		Messages []string       `json:"messages"`
-		TraceID  string         `json:"fbtrace_id"`
+	}
+	var optional struct {
+		Messages []string `json:"messages"`
+		TraceID  string   `json:"fbtrace_id"`
 	}
 	got := answer{}
-	if json.Unmarshal(res.Body, &body) == nil {
-		got.messages, got.traceID = body.Messages, body.TraceID
-		if json.Unmarshal(body.Received, &got.received) != nil {
-			got.received = 0
-		}
+	if json.Unmarshal(res.Body, &counted) == nil && json.Unmarshal(counted.Received, &got.received) != nil {
+		got.received = 0
+	}
+	if json.Unmarshal(res.Body, &optional) == nil {
+		got.messages, got.traceID = optional.Messages, optional.TraceID
 	}
 	if got.received != len(events) {
 		return got, &notReceivedError{got: got.received, want: len(events)}
@@ -245,22 +254,30 @@ func classOf(err error) class {
 // graphError decodes a failed answer.
 func graphError(ctx context.Context, res *httpclient.Response) *GraphError {
 	e := &GraphError{Status: res.Status}
-	var body struct {
+	// The fields that classify the answer are decoded apart from the text fields, so a mistyped
+	// text field does not erase the code.
+	var classed struct {
+		Error *struct {
+			Code        int  `json:"code"`
+			Subcode     int  `json:"error_subcode"`
+			IsTransient bool `json:"is_transient"`
+		} `json:"error"`
+	}
+	var text struct {
 		Error *struct {
 			Message     string `json:"message"`
 			Type        string `json:"type"`
-			Code        int    `json:"code"`
-			Subcode     int    `json:"error_subcode"`
 			UserTitle   string `json:"error_user_title"`
 			UserMessage string `json:"error_user_msg"`
 			TraceID     string `json:"fbtrace_id"`
-			IsTransient bool   `json:"is_transient"`
 		} `json:"error"`
 	}
-	if json.Unmarshal(res.Body, &body) == nil && body.Error != nil {
-		b := body.Error
-		e.Message, e.Type, e.Code, e.Subcode = b.Message, b.Type, b.Code, b.Subcode
-		e.UserTitle, e.UserMessage, e.TraceID, e.IsTransient = b.UserTitle, b.UserMessage, b.TraceID, b.IsTransient
+	if json.Unmarshal(res.Body, &classed) == nil && classed.Error != nil {
+		e.Code, e.Subcode, e.IsTransient = classed.Error.Code, classed.Error.Subcode, classed.Error.IsTransient
+	}
+	if json.Unmarshal(res.Body, &text) == nil && text.Error != nil {
+		b := text.Error
+		e.Message, e.Type, e.UserTitle, e.UserMessage, e.TraceID = b.Message, b.Type, b.UserTitle, b.UserMessage, b.TraceID
 	}
 	if e.class() != classPermanent {
 		e.RetryAfter = retryAfter(ctx, res.Header.Get("Retry-After"))

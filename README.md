@@ -220,7 +220,8 @@ when it has none (`localhost`, an IP address). An IPv6 host gets no `Domain`.
 
 **Consent.** You decide whether a visitor may be tracked. Give `Consent` a function. When it returns
 false, the request is not captured: no cookie is read or written, and `BrowserOf` returns a zero
-`Browser`.
+`Browser`. The hook only governs capture. `Send` and `Queue` send whatever you give them, so check
+consent before you call them too.
 
 ```go
 metacapi.New(func(cfg *metacapi.Config) {
@@ -246,8 +247,7 @@ every event carries the proxy's address.
 cache stores HTML pages, exclude such responses or set `META_CAPI_CAPTURE=false`.
 
 **Website events without a user agent.** A website event needs `User.UserAgent`. With consent
-refused, `BrowserOf` is empty and such an event fails the checks. Send it with another action
-source, or not at all.
+refused, `BrowserOf` is empty and such an event fails the checks. Do not send it.
 
 ## Deduplication with the Pixel
 
@@ -305,13 +305,14 @@ KiB is still an error.
 
 ## Errors and retries
 
-A failed request is a `*metacapi.GraphError` with Meta's status, code, subcode, type, messages and
-trace ID. Its `Error()` text holds the three numbers only, such as
+An error answer from Meta is a `*metacapi.GraphError` with Meta's status, code, subcode, type,
+messages and trace ID. Its `Error()` text holds the three numbers only, such as
 `metacapi: Meta answered 400 (code 100, subcode 2804019)`. Meta's messages can repeat what the
 request carried, so they stay in the fields and out of logs and `failed_jobs`.
 
 A 2xx answer must confirm every event in `events_received`. Otherwise the error wraps
-`metacapi.ErrNotReceived` and is retried. Connection errors are retried too.
+`metacapi.ErrNotReceived` and is retried. Connection errors and timeouts are a
+`*httpclient.ConnectionError` and are retried too.
 
 Each answer is sorted by the first row that matches:
 

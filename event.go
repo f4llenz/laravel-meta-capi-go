@@ -269,7 +269,7 @@ func prepare(ctx context.Context, events []Event) ([]prepared, error) {
 		}
 		p, reason := encode(e, now)
 		if reason != "" {
-			return nil, &EventError{Index: i, ID: e.ID, Name: e.Name, Reason: reason}
+			return nil, &EventError{Index: i, ID: events[i].ID, Name: e.Name, Reason: reason} // the caller's ID, not a generated one
 		}
 		out[i] = p
 	}
@@ -310,7 +310,7 @@ func encode(e Event, now time.Time) (p prepared, reason string) {
 		return p, "a website event needs a User.UserAgent"
 	}
 
-	user, keys := wireUserOf(e.User)
+	user, keys := wireUserOf(e.User, now.UTC().Year())
 	if len(keys) == 0 {
 		return p, "no user data is left after normalisation"
 	}
@@ -349,9 +349,10 @@ func encode(e Event, now time.Time) (p prepared, reason string) {
 		if w.Options == nil {
 			w.Options = []string{} // sent as [], which means no restriction
 		}
-		if slices.Contains(dp.Options, "LDU") {
+		switch {
+		case slices.Contains(dp.Options, "LDU"):
 			w.Country, w.State = &dp.Country, &dp.State
-		} else {
+		case len(dp.Options) > 0: // no options: the empty list alone
 			w.Country, w.State = nonZero(dp.Country), nonZero(dp.State)
 		}
 	}
@@ -426,13 +427,14 @@ type wireUser struct {
 	LeadID         int64    `json:"lead_id,omitzero"`
 }
 
-// wireUserOf hashes u and returns it with the keys it sends, in wire order.
-func wireUserOf(u User) (wireUser, []string) {
+// wireUserOf hashes u and returns it with the keys it sends, in wire order. year is the current
+// year of the application's clock, which bounds a date of birth.
+func wireUserOf(u User, year int) (wireUser, []string) {
 	var keys []string
 	hashed := func(f Field, values ...string) []string {
 		var out []string
 		for _, v := range values {
-			if h, ok := Hash(f, v); ok && !slices.Contains(out, h) {
+			if h, ok := hash(f, v, year); ok && !slices.Contains(out, h) {
 				out = append(out, h)
 			}
 		}

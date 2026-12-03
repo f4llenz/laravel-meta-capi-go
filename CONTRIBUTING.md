@@ -1,6 +1,6 @@
 # Contributing
 
-Run the checks CI runs before you open a pull request: `test -z "$(gofmt -l .)"`, `go mod tidy -diff`,
+Run the checks CI runs before you open a pull request: `out=$(gofmt -l .) && test -z "$out"`, `go mod tidy -diff`,
 `go vet ./...`, `go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...` and `go test ./... -race`.
 CI also checks that the package links no test package and that the test vectors are unchanged. The
 tests use in-memory SQLite and local HTTP fakes. They need no services and no Meta account, and they

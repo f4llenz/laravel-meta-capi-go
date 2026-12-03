@@ -86,6 +86,10 @@ func TestRecordsWithoutCredentials(t *testing.T) {
 	fake.AssertQueued(func(e metacapi.Event) bool {
 		return e.Name == metacapi.Lead && e.User.UserAgent == "Mozilla/5.0 (test)" && e.SourceURL != ""
 	})
+	if err := metacapi.Send(client.Context(), validEvent("sent-1")); err != nil {
+		t.Fatal(err)
+	}
+	fake.AssertSent(func(e metacapi.Event) bool { return e.ID == "sent-1" })
 }
 
 func TestInvalidEventIsNotRecorded(t *testing.T) {

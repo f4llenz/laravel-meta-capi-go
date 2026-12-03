@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.laravel.com/date"
 	"go.laravel.com/web"
@@ -127,7 +128,9 @@ func captureRule(in captureIn) captureOut {
 	host := strings.ToLower(strings.TrimSuffix(hostOnly(in.host), "."))
 	out.domain, out.index = cookieDomain(host)
 	if d := strings.ToLower(in.cookieDomain); d != "" {
-		if host == d || strings.HasSuffix(host, "."+d) {
+		// A browser drops a cookie whose Domain is a public suffix other than the host itself.
+		ps, _ := publicsuffix.PublicSuffix(d)
+		if host == d || (strings.HasSuffix(host, "."+d) && ps != d) {
 			out.domain, out.index = d, strings.Count(d, ".")
 		} else {
 			out.domainOK = false
@@ -159,8 +162,11 @@ func captureRule(in captureIn) captureOut {
 }
 
 // validCookie reports whether v is fb.<digits>.<digits>.<payload>, optionally followed by a
-// parameter builder's appendix.
+// parameter builder's appendix. A value that is not valid UTF-8 cannot be sent and counts as absent.
 func validCookie(v string) bool {
+	if !utf8.ValidString(v) {
+		return false
+	}
 	m := cookieShape.FindStringSubmatch(v)
 	if m == nil {
 		return false

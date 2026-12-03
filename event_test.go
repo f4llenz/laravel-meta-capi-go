@@ -150,6 +150,8 @@ func TestWireFields(t *testing.T) {
 		{"data processing nil", func(e *metacapi.Event) { e.DataProcessing = nil }, head + `}`},
 		{"data processing without options", func(e *metacapi.Event) { e.DataProcessing = &metacapi.DataProcessing{} }, head + `,"data_processing_options":[]}`},
 		{"data processing with empty options", func(e *metacapi.Event) { e.DataProcessing = &metacapi.DataProcessing{Options: []string{}} }, head + `,"data_processing_options":[]}`},
+		{"location without options left out", func(e *metacapi.Event) { e.DataProcessing = &metacapi.DataProcessing{Country: 1, State: 1000} },
+			head + `,"data_processing_options":[]}`},
 		{"LDU with zeros", func(e *metacapi.Event) { e.DataProcessing = &metacapi.DataProcessing{Options: []string{"LDU"}} },
 			head + `,"data_processing_options":["LDU"],"data_processing_options_country":0,"data_processing_options_state":0}`},
 		{"LDU with USA and California", func(e *metacapi.Event) {
@@ -315,6 +317,13 @@ func TestEventErrorNamesTheEvent(t *testing.T) {
 	}
 	if strings.Contains(refused.Error(), testEmail) {
 		t.Errorf("Error() holds the email: %q", refused.Error())
+	}
+
+	// An event without an ID is named by the caller's empty ID, not by the one generated for it.
+	noID := validEvent()
+	noID.User.UserAgent = ""
+	if refused := refusal(t, ctx, noID); refused.ID != "" || !strings.Contains(refused.Error(), `ID "")`) {
+		t.Errorf("EventError = %+v, want the caller's empty ID", refused)
 	}
 
 	// The Properties shape of every event is checked before anything else.
@@ -509,6 +518,34 @@ func TestClone(t *testing.T) {
 	loop["self"] = loop
 	looped := metacapi.Event{Custom: metacapi.Custom{Properties: loop}}
 	_ = looped.Clone() // stops at the depth limit
+
+	// A map at the deepest level a property may reach is copied too.
+	innermost := map[string]any{"leaf": "v"}
+	var deep any = innermost
+	for range 31 {
+		deep = map[string]any{"k": deep}
+	}
+	nested := metacapi.Event{Custom: metacapi.Custom{Properties: map[string]any{"p": deep}}}
+	copied := nested.Clone()
+	innermost["leaf"] = "changed"
+	var got any = copied.Custom.Properties["p"]
+	for range 31 {
+		got = got.(map[string]any)["k"]
+	}
+	if leaf := got.(map[string]any)["leaf"]; leaf != "v" {
+		t.Errorf("the 32nd level of the clone holds %v, want it copied", leaf)
+	}
+}
+
+func TestDateOfBirthUsesTheApplicationClock(t *testing.T) {
+	t.Parallel()
+	client, _ := newApp(t, metacapi.New())
+	ctx := client.TravelTo(time.Date(2040, time.January, 1, 0, 0, 0, 0, time.UTC)).Context()
+	e := validEvent()
+	e.User.DateOfBirth = "2035-01-01"
+	if data := encodeOne(t, ctx, e); !strings.Contains(data, `"db":`) {
+		t.Errorf("wire %s, want db: 2035 is before the application clock's year", data)
+	}
 }
 
 func TestNewEventID(t *testing.T) {

@@ -1,12 +1,20 @@
 package metacapi_test
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/eventtest"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
@@ -268,4 +276,103 @@ func TestSyncConnection(t *testing.T) {
 		fake.AssertSentCount(1)
 		recorded.AssertDispatched(func(e metacapi.Sent) bool { return slices.Equal(e.EventIDs, []string{"a"}) && e.Queued })
 	})
+}
+
+func TestWorkerDisabledReportsExpiredEvents(t *testing.T) {
+	t.Parallel()
+	client, fake := workerApp(t, metacapi.New(), laraveltest.Env(map[string]string{"META_CAPI_ENABLED": "false"}))
+	client.TravelTo(jobNow)
+	job := jobOf(t, client.Context(), fiveTries, eventsWithIDs("fresh", "aged")...)
+	job.Events[1].Expires = jobNow.Unix()
+	recorded := eventtest.New(client, eventtest.Only(metacapi.Failed{}))
+	if _, err := queue.Dispatch(client.Context(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	work(client, 1)
+	fake.AssertNothingSent()
+	got := recorded.Dispatched[metacapi.Failed]()
+	expired := slices.ContainsFunc(got, func(f metacapi.Failed) bool { return f.Expired && slices.Equal(f.EventIDs, []string{"aged"}) })
+	disabled := slices.ContainsFunc(got, func(f metacapi.Failed) bool {
+		return !f.Expired && slices.Equal(f.EventIDs, []string{"fresh"}) && f.Error == metacapi.ErrDisabled.Error()
+	})
+	if len(got) != 2 || !expired || !disabled {
+		t.Errorf("Failed events %+v, want aged reported expired and fresh reported disabled", got)
+	}
+}
+
+func TestWorkerMalformedRedirect(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		_ = r.ParseForm()
+		w.Header().Set("Location", "/retry%zz?access_token="+r.PostForm.Get("access_token"))
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(server.Close)
+	client, fake := workerApp(t, noBackoff)
+	fake.AllowStrayRequests(server.URL + "/*")
+	metacapi.SetEndpoint(metacapi.From(client.Context()), server.URL)
+	queueOne(t, client)
+
+	work(client, 1)
+	rows := failedJobs(t, client)
+	if len(rows) != 1 || strings.Contains(rows[0].Error, testToken) {
+		t.Fatalf("failed jobs %+v, want one without the token", rows)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("%d requests, want 1: the redirect fails for good", n)
+	}
+}
+
+// TestNamedConnection runs outside the framework's test mode, which sends every push to the
+// default connection: the default is sync, and the package's connection is the database.
+func TestNamedConnection(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"code":4}}`))
+	}))
+	t.Cleanup(server.Close)
+	cfg := laraveltest.Config()
+	cfg.App.Env = config.Local
+	cfg.Database.URL = "sqlite::memory:"
+	pkg := metacapi.New(func(c *metacapi.Config) {
+		c.PixelID, c.AccessToken = testPixel, testToken
+		c.Connection = "database"
+	})
+	app, err := laravel.New(laravel.Options{Config: cfg, Env: config.NewEnv(nil), Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{pkg}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	ctx := app.Context(context.Background())
+	metacapi.SetEndpoint(metacapi.From(ctx), server.URL)
+	if err := queue.CreateTables(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if def := queue.From(ctx).Delays(""); def {
+		t.Fatal("the default connection delays jobs; the case proves nothing")
+	}
+
+	if err := metacapi.Queue(ctx, validEvent()); err != nil {
+		t.Fatal(err)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("Queue posted %d requests at once: the job ran on the default connection", n)
+	}
+	worker, err := queue.From(ctx).Worker("database")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := worker.Reserve(ctx, []string{"default"})
+	if err != nil || item == nil {
+		t.Fatalf("no job on the database connection: %v", err)
+	}
+	if res, err := worker.Process(ctx, item); err != nil || res.Outcome != queue.Released {
+		t.Fatalf("outcome %+v, %v; want the throttled job released on the database connection", res, err)
+	}
 }

@@ -112,6 +112,9 @@ func TestCookieDomainSetting(t *testing.T) {
 		{"SHOP.Example.com", "Example.COM", "example.com", 1, true},
 		{"other.test", "example.com", "other.test", 1, false},
 		{"notexample.com", "example.com", "notexample.com", 1, false},
+		{"tenant.github.io", "github.io", "tenant.github.io", 2, false}, // a public suffix: browsers drop the cookie
+		{"shop.example.co.uk", "co.uk", "example.co.uk", 2, false},
+		{"github.io", "github.io", "github.io", 1, true}, // the host itself: kept as a host-only cookie
 	}
 	for _, tc := range tests {
 		got := metacapi.CaptureRule(metacapi.CaptureIn{Host: tc.host, Query: "fbclid=abc", NowMS: 1, CookieDomain: tc.setting})
@@ -394,6 +397,17 @@ func TestCaptureWhileDisabled(t *testing.T) {
 	twin.AssertUnprocessable()
 	if !strings.Contains(twin.Body, "a website event needs a User.UserAgent") {
 		t.Errorf("body %q, want the *EventError", twin.Body)
+	}
+}
+
+func TestCaptureCookieNotUTF8(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"_fbp", "_fbc"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			client := browserApp(t, metacapi.New(), laraveltest.Env(map[string]string{"META_CAPI_ENABLED": "false"}))
+			page(client).WithHeader("Cookie", name+"=fb.1.1700000000000.%FF").Get("http://www.example.com/buy").AssertOK()
+		})
 	}
 }
 

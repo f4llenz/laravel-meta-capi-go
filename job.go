@@ -117,14 +117,19 @@ func (j SendEvents) split(now time.Time) (fresh, expired []QueuedEvent) {
 
 // Failed dispatches the Failed event of a job that failed for good. It lists the events the last
 // attempt posted, or, when the job failed before posting, the events Meta still accepts; never an
-// event the job dropped as expired.
+// event the job dropped as expired. A job that failed because sending is disabled also reports its
+// expired events, as Handle would have.
 func (j SendEvents) Failed(ctx context.Context, err error) error {
 	f := Failed{Error: err.Error(), Retryable: classOf(err) != classPermanent}
 	if posted, ok := errors.AsType[*sendError](err); ok {
 		f.EventIDs, f.TraceID = posted.IDs, posted.TraceID
 	} else {
-		fresh, _ := j.split(date.Now(ctx))
+		fresh, expired := j.split(date.Now(ctx))
 		f.EventIDs = idsOf(fresh)
+		if errors.Is(err, ErrDisabled) && len(expired) > 0 {
+			// Handle failed before it reported the events past Meta's age limit.
+			dispatch(ctx, Failed{EventIDs: idsOf(expired), Error: ErrExpired.Error(), Expired: true})
+		}
 	}
 	if graph, ok := errors.AsType[*GraphError](err); ok {
 		f.Status, f.Code, f.Subcode = graph.Status, graph.Code, graph.Subcode

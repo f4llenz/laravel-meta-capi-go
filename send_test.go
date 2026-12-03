@@ -190,15 +190,15 @@ func TestClassification(t *testing.T) {
 		{"code 80015 on a 500", code(500, 80015), "retry"},
 
 		{"code 190", code(400, 190), "permanent"},
-		{"code 102", code(400, 102), "permanent"},
-		{"code 10", code(400, 10), "permanent"},
+		{"code 102 on a 500", code(500, 102), "permanent"},
+		{"code 10 on a 500", code(500, 10), "permanent"},
 		{"code 200 on a 500", code(500, 200), "permanent"},
 		{"code 250 on a 500", code(500, 250), "permanent"},
 		{"code 299 on a 500", code(500, 299), "permanent"},
 		{"code 199 on a 500", code(500, 199), "retry"},
 		{"code 300 on a 500", code(500, 300), "retry"},
 		{"code 100", code(400, 100), "permanent"},
-		{"code 368", code(400, 368), "permanent"},
+		{"code 368 on a 500", code(500, 368), "permanent"},
 
 		{"code 1", code(400, 1), "retry"},
 		{"code 2", code(400, 2), "retry"},
@@ -276,6 +276,10 @@ func TestGraphErrorDecoding(t *testing.T) {
 		{"HTML body", httpclienttest.Text("<html><body>Bad Gateway</body></html>").WithStatus(502), metacapi.GraphError{Status: 502}},
 		{"empty body", httpclienttest.Status(500), metacapi.GraphError{Status: 500}},
 		{"error of the wrong shape", httpclienttest.JSON(map[string]any{"error": "nope"}).WithStatus(400), metacapi.GraphError{Status: 400}},
+		{"code beside a mistyped type", httpclienttest.Text(`{"error":{"code":190,"type":43,"message":"Invalid token"}}`).WithStatus(500),
+			metacapi.GraphError{Status: 500, Code: 190}},
+		{"code beside a mistyped trace ID", httpclienttest.Text(`{"error":{"code":4,"error_subcode":7,"is_transient":true,"fbtrace_id":999}}`).WithStatus(400),
+			metacapi.GraphError{Status: 400, Code: 4, Subcode: 7, IsTransient: true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -360,9 +364,16 @@ func TestNotReceived(t *testing.T) {
 			}
 		})
 	}
-	client, _ := sendApp(t, ok(2))
-	if err := metacapi.Send(client.Context(), events(2)...); err != nil {
-		t.Errorf("Send with the count confirmed: %v", err)
+	for _, answer := range []string{
+		`{"events_received":2,"messages":[],"fbtrace_id":"t"}`,
+		`{"events_received":2,"messages":{"warning":"example"},"fbtrace_id":"t"}`,
+		`{"events_received":2,"messages":[{"a":1}],"fbtrace_id":"t"}`,
+		`{"events_received":2,"fbtrace_id":12345}`,
+	} {
+		client, _ := sendApp(t, httpclienttest.Text(answer))
+		if err := metacapi.Send(client.Context(), events(2)...); err != nil {
+			t.Errorf("Send with the count confirmed in %s: %v", answer, err)
+		}
 	}
 }
 
@@ -440,6 +451,59 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	}
 }
 
+func TestMalformedRedirect(t *testing.T) {
+	t.Parallel()
+	for name, echo := range map[string]bool{"echoing the token": true, "plain": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				location := "/retry%zz"
+				if echo {
+					_ = r.ParseForm()
+					location += "?access_token=" + r.PostForm.Get("access_token")
+				}
+				w.Header().Set("Location", location)
+				w.WriteHeader(http.StatusTemporaryRedirect)
+			}))
+			t.Cleanup(server.Close)
+
+			err := metacapi.Send(loopbackApp(t, server.URL), validEvent())
+			if err == nil || strings.Contains(err.Error(), testToken) || strings.Contains(err.Error(), "retry%zz") {
+				t.Errorf("Send: %v, want an error without the Location", err)
+			}
+			if got := metacapi.Class(err); got != "permanent" {
+				t.Errorf("class %s, want permanent", got)
+			}
+			if n := requests.Load(); n != 1 {
+				t.Errorf("%d requests, want 1", n)
+			}
+		})
+	}
+}
+
+func TestTimeoutReachesTheRequest(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm() // with the body read, the server sees the client go away
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+		w.Write([]byte(`{"events_received":1}`))
+	}))
+	t.Cleanup(server.Close)
+	client := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{metacapi.New(func(cfg *metacapi.Config) { cfg.Timeout = time.Second })}},
+		laraveltest.Env(credentials))
+	metacapi.SetEndpoint(metacapi.From(client.Context()), server.URL)
+
+	err := metacapi.Send(client.Context(), validEvent())
+	if conn, ok := errors.AsType[*httpclient.ConnectionError](err); !ok || !conn.Timeout() {
+		t.Fatalf("Send: %v, want a *httpclient.ConnectionError that timed out", err)
+	}
+}
+
 func TestApplicationRetriesDoNotApply(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32
@@ -505,6 +569,15 @@ func TestSentEvent(t *testing.T) {
 		if e := got[i]; !slices.Equal(e.EventIDs, []string{id}) || e.Received != 1 || e.TraceID != "trace-ok" || e.Queued {
 			t.Errorf("Sent %d = %+v, want %s, 1 received, trace-ok, not queued", i, e, id)
 		}
+	}
+
+	l = &failingListener{}
+	client, _ = sendApp(t, httpclienttest.JSON(map[string]any{"events_received": 1, "messages": []string{"a note"}}), listen(l.listener()))
+	if err := metacapi.Send(client.Context(), validEvent()); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.received(); len(got) != 1 || !slices.Equal(got[0].Messages, []string{"a note"}) {
+		t.Errorf("Sent events %+v, want Meta's messages", got)
 	}
 }
 
