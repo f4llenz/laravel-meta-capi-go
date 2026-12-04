@@ -31,7 +31,7 @@ if err := metacapi.Queue(r, e); err != nil {
 
 ## Installation
 
-Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.1.2`.
+Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.2.0`.
 
 ```sh
 go get github.com/f4llenz/laravel-meta-capi-go
@@ -243,7 +243,8 @@ Middleware: func(m *laravel.Middleware, _ *config.Config) {
 A consent cookie that a `web` route sets is encrypted, and the function cannot read it.
 
 **Proxies.** `Browser.IP` comes from `r.IP()`. Behind a load balancer, list it in `m.Proxies`, or
-every event carries the proxy's address.
+every event carries the proxy's address. Since Laravel Go v0.2.0, `"*"` trusts only the proxy that
+calls the application: behind more than one proxy, list each one by address or network.
 
 **Cached pages.** A page response that creates `_fbp` carries a `Set-Cookie` header. If a shared
 cache stores HTML pages, exclude such responses from the cache. `META_CAPI_CAPTURE=false` removes
