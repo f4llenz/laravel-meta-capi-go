@@ -55,7 +55,7 @@ func loadVectors(t *testing.T) vectors {
 		t.Fatalf("schema %q, want meta-capi-normalization-vectors/2", v.Schema)
 	}
 	counts := []int{len(v.PII), len(v.Cookies), len(v.Tables.St), len(v.Tables.Country), len(v.Tables.Ge["m"]), len(v.Tables.Ge["f"]), len(v.Tables.Ge)}
-	if want := []int{189, 29, 63, 272, 37, 38, 2}; fmt.Sprint(counts) != fmt.Sprint(want) {
+	if want := []int{189, 42, 63, 272, 37, 38, 2}; fmt.Sprint(counts) != fmt.Sprint(want) {
 		t.Fatalf("counts (pii, cookies, st, country, ge m, ge f, ge keys) = %v, want %v", counts, want)
 	}
 	return v

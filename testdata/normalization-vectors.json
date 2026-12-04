@@ -43,7 +43,7 @@
    "ig_sid"
   ],
   "cookie_format": "A _fbc or _fbp value is valid when it is fb.<digits>.<digits>.<payload> with a non-empty payload without a dot, optionally followed by a dot and an appendix. An appendix is one of AQ, Ag, Aw, BA, BQ, Bg, or eight characters of A-Z a-z 0-9 _ - that decode (base64url, no padding) to six bytes of which the first is 1 and the second is 1 to 6. An invalid value is treated as absent.",
-  "fbc": "The click ID is the first fbclid of the query string when that value is not empty, else the first fbclid of the Referer's query string. It is used only when it matches ^[A-Za-z0-9_-]{1,1000}$; a query value that fails this is not replaced by the Referer's. With a click ID that differs from the fourth segment of a valid _fbc, or with no valid _fbc, the value becomes fb.<index>.<now_ms>.<click id> and the cookie is written. Otherwise a valid _fbc is kept. The comparison is literal, character by character: 1 and 001 are different click IDs. The click ID is never changed.",
+  "fbc": "The click ID is the first fbclid of the query string when that value is not empty, else the first fbclid of the Referer's query string. Names and values are read form-decoded once (application/x-www-form-urlencoded: + is a space, %XX is the octet it names); a value with an escape that is not % and two hex digits fails the check below. The Referer is read only when it has the scheme http or https and a host, as the platform's URL parser reports; other malformed http or https Referers are outside these cases. The decoded click ID is used only when it matches ^[A-Za-z0-9_-]{1,1000}$; a query value that fails this is not replaced by the Referer's. With a click ID that differs from the fourth segment of a valid _fbc, or with no valid _fbc, the value becomes fb.<index>.<now_ms>.<click id> and the cookie is written. Otherwise a valid _fbc is kept. The comparison is literal, character by character: 1 and 001 are different click IDs. Apart from this decoding, the click ID is never changed.",
   "fbp": "A valid _fbp is kept. Otherwise the value becomes fb.<index>.<now_ms>.<random integer from 0 to 2147483647> and the cookie is written.",
   "cookie_domain": "Take the host without its port, without a trailing dot, lowercased. If it has a registrable domain (eTLD+1, public suffix list), that is the cookie Domain and the index is the number of dots in it. Otherwise the Domain is the host itself (an IPv6 address in square brackets) and the index is 0 for an IP address or a host without a dot, else the number of dots in the host. An HTTP library that refuses to write an IP literal as Domain writes no Domain attribute; the values sent with events do not change."
  },
@@ -53,7 +53,7 @@
   "docs_fbp_fbc": "https://developers.facebook.com/documentation/ads-commerce/conversions-api/parameters/fbp-and-fbc (updated 2026-01-09)",
   "sdk": "https://github.com/facebook/capi-param-builder commit 08cf920818537f3d1ce95315f7139fc246d2ae78 (2026-11-05), packages capi-param-builder-php and capi-param-builder-nodejs 1.3.2. facebook/facebook-php-business-sdk 27.0.0 (a71a3c8) hashes user data through it (src/FacebookAds/Object/ServerSide/UserData.php:985-995).",
   "tables": "nodejs/capi-param-builder/src/piiUtil/stringUtil.js lines 11-62 (US_STATES), 64-78 (CA_PROVINCES), 85-358 (COUNTRY_MAPPINGS); genderUtil.js lines 11-49 (MALE_SET), 51-90 (FEMALE_SET)",
-  "checked": "Every expected value was computed from the rules above and compared with the output of both builder packages at that commit: the Node package, and the PHP package under PHP 8.4 with mbstring. A case whose expected value differs from a package carries that package's result under `others`; the generator fails on any undeclared difference. Every SHA-256 was computed with two tools and compared with each agreeing package's own SHA-256 and, where one exists, the documented hash. The cookie cases were run through the PHP package the same way (value without its appendix, cookie domain, index, Max-Age), with a resolver that gives it the public-suffix answer; the Node package was not run on the cookie cases."
+  "checked": "Every expected value was computed from the rules above and compared with the output of both builder packages at that commit: the Node package, and the PHP package under PHP 8.4 with mbstring. A case whose expected value differs from a package carries that package's result under `others`; the generator fails on any undeclared difference. Every SHA-256 was computed with two tools and compared with each agreeing package's own SHA-256 and, where one exists, the documented hash. The cookie cases were run through the PHP package the same way (value without its appendix, cookie domain, index, Max-Age), with a resolver that gives it the public-suffix answer; the Node package was not run on the other cookie cases. The cookie cases fbclid-percent-decoded, fbclid-percent-encoded-name, fbclid-percent-decoded-same-as-cookie, fbclid-plus-is-space, fbclid-percent-dot, fbclid-invalid-escape, fbclid-lone-percent, fbclid-referer-percent-decoded, fbclid-encoding-failure-no-referer, fbclid-double-encoded-no-referer, fbclid-referer-relative-ignored, fbclid-referer-ftp-ignored, fbclid-plus-no-referer were run through both packages, which agree on each; a differing result is under `others` as sdk."
  },
  "deviations": [
   "st, country: a value that is neither two letters nor a table key is dropped. The builder guesses a code from the first letters or a partial match (cases with follows = neither).",
@@ -67,7 +67,8 @@
   "hashes, appendix length: counted in code points, as in the PHP package. The Node package counts UTF-16 units (cases with an sdk-node entry that has `wire`).",
   "cookies, click ID comparison: literal. The PHP package compares with a loose !=, so two numeric strings of equal value (1 and 001) count as the same click ID there.",
   "cookies, domain: the registrable domain comes from the public suffix list. The comparison with the PHP package gives it that answer through its resolver hook (its documented way to use a public suffix list); without a resolver or a domain list it drops the first label of a host with more than two labels (a.b.example.com gives b.example.com, example.co.uk gives co.uk). One case shows that result under sdk-php-no-resolver.",
-  "cookies, page requests: an implementation may write cookies only on some requests (the Go package: GET requests that accept text/html). That is outside these cases; `expect.set` is what a request that may write cookies writes."
+  "cookies, page requests: an implementation may write cookies only on some requests (the Go package: GET requests that accept text/html). That is outside these cases; `expect.set` is what a request that may write cookies writes.",
+  "cookies, Referer: the Referer's fbclid is read only from a Referer with the scheme http or https and a host. The builder reads the query of any Referer it can parse (relative, without a scheme, ftp:, mailto:); browsers send only absolute URLs of the referring page."
  ],
  "fields": [
   "em",
@@ -3545,6 +3546,329 @@
      "cookie_domain": "b.example.com",
      "subdomain_index": 2,
      "fbc": "fb.2.1700000000000.abc"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-percent-decoded",
+   "host": "www.example.com",
+   "query": "fbclid=%41bc%2dx%5Fy",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.Abc-x_y",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.Abc-x_y"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the value is form-decoded before the check: %41, %2d (lowercase hex) and %5F give A, - and _"
+  },
+  {
+   "id": "fbclid-percent-encoded-name",
+   "host": "www.example.com",
+   "query": "fb%63lid=Abc",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.Abc",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.Abc"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the name is form-decoded too, as the server builders do: fb%63lid is fbclid (Meta's browser library matches the name without decoding it)"
+  },
+  {
+   "id": "fbclid-percent-decoded-same-as-cookie",
+   "host": "www.example.com",
+   "query": "fbclid=%41bc",
+   "referer": null,
+   "cookies": {
+    "_fbc": "fb.1.123.Abc",
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.123.Abc",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the decoded click ID Abc equals the cookie's: the cookie and its time stay"
+  },
+  {
+   "id": "fbclid-plus-is-space",
+   "host": "www.example.com",
+   "query": "fbclid=a+b",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "+ decodes to a space: the value fails the click ID check",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.a b"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-percent-dot",
+   "host": "www.example.com",
+   "query": "fbclid=a%2Eb",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "%2E decodes to a dot: the value fails the click ID check",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.a.b"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-invalid-escape",
+   "host": "www.example.com",
+   "query": "fbclid=a%zzb",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "an invalid escape stays as it is (a%zzb): the % fails the click ID check",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.a%zzb"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-lone-percent",
+   "host": "www.example.com",
+   "query": "fbclid=abc%",
+   "referer": null,
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "a % without two hex digits stays as it is: the value fails the click ID check",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.abc%"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-referer-percent-decoded",
+   "host": "www.example.com",
+   "query": "",
+   "referer": "https://www.example.com/landing?fbclid=%41bc%2Dx",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": "fb.1.1700000000000.Abc-x",
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": [
+     {
+      "name": "_fbc",
+      "domain": "example.com",
+      "max_age": 7776000,
+      "value": "fb.1.1700000000000.Abc-x"
+     }
+    ]
+   },
+   "source": "facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the Referer's fbclid is form-decoded the same way"
+  },
+  {
+   "id": "fbclid-encoding-failure-no-referer",
+   "host": "www.example.com",
+   "query": "fbclid=a%zzb",
+   "referer": "https://www.example.com/?fbclid=referral",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the query value is not empty and fails the check after decoding: the Referer's is not used",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.a%zzb"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-double-encoded-no-referer",
+   "host": "www.example.com",
+   "query": "fbclid=%2541",
+   "referer": "https://www.example.com/?fbclid=referral",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "decoded once, %2541 is %41: it fails the check and the Referer's is not used (a second decoding would give A)",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.%41"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-referer-relative-ignored",
+   "host": "www.example.com",
+   "query": "",
+   "referer": "/landing?fbclid=Abc",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder reads the query of any Referer it can parse: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-209 (parse_url); nodejs/capi-param-builder/src/ParamBuilder.js:273-283 (adds http:// when there is no ://)",
+   "note": "a relative Referer has no http or https scheme and no host: its fbclid is not read",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.Abc"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-referer-ftp-ignored",
+   "host": "www.example.com",
+   "query": "",
+   "referer": "ftp://www.example.com/?fbclid=Abc",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder reads the query of any Referer it can parse: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/ParamBuilder.php:192-209 (parse_url); nodejs/capi-param-builder/src/ParamBuilder.js:273-283 (adds http:// when there is no ://)",
+   "note": "a Referer with a scheme other than http or https: its fbclid is not read",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.Abc"
+    }
+   ]
+  },
+  {
+   "id": "fbclid-plus-no-referer",
+   "host": "www.example.com",
+   "query": "fbclid=a+b",
+   "referer": "https://www.example.com/?fbclid=referral",
+   "cookies": {
+    "_fbp": "fb.1.1596403881668.1116446470"
+   },
+   "now_ms": 1700000000000,
+   "expect": {
+    "subdomain_index": 1,
+    "cookie_domain": "example.com",
+    "fbc": null,
+    "fbp": "fb.1.1596403881668.1116446470",
+    "set": []
+   },
+   "source": "rules.fbc of this file (a deliberate difference, see `deviations`); the builder decodes the same way but has no click ID check: facebook/capi-param-builder@08cf920 php/capi-param-builder/src/util/RequestContextAdaptor.php:30-42 (parseQueryString: urldecode of each name and value) and src/ParamBuilder.php:192-262 (query, then Referer; comparison with the cookie); nodejs/capi-param-builder/src/utils/RequestContextAdaptor.js:49-57 (URL searchParams) and src/ParamBuilder.js:160-206, 273-283 (query, then Referer via URLSearchParams; comparison)",
+   "note": "the query value decodes to 'a b' and fails the check: the Referer's is not used",
+   "others": [
+    {
+     "authority": "sdk",
+     "fbc": "fb.1.1700000000000.a b"
     }
    ]
   }

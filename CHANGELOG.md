@@ -2,6 +2,14 @@
 
 All notable changes will be documented here.
 
+## v0.1.2 - 2026-12-03
+
+- The `_fbc` capture reads a click ID from the `Referer` only when it is an `http` or `https` URL
+  with a host, as the shared vectors now require. A relative, schemeless, `ftp:` or `mailto:`
+  `Referer` was read before; browsers do not send those.
+- Tests: the shared vectors gain 13 `fbclid` cookie cases (percent-encoding, a single decoding pass,
+  the `Referer` forms that are read).
+
 ## v0.1.1 - 2026-12-03
 
 - Documentation only: a package overview in `doc.go`, and the README names the Meta (Facebook)

@@ -146,7 +146,8 @@ func captureRule(in captureIn) captureOut {
 
 	click := firstParam(in.query, "fbclid")
 	if click == "" && in.referer != "" {
-		if u, err := url.Parse(in.referer); err == nil {
+		// Only a Referer a browser sends: an http or https URL with a host.
+		if u, err := url.Parse(in.referer); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 			click = firstParam(u.RawQuery, "fbclid")
 		}
 	}

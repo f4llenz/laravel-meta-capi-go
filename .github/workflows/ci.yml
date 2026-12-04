@@ -28,4 +28,4 @@ jobs:
       - name: Check that the package links no test package
         run: deps=$(go list -deps .) && { rc=0; printf '%s\n' "$deps" | grep -q -e '^go\.laravel\.com/[a-z]*test$' -e 'metacapitest$' -e nyaruka || rc=$?; test "$rc" -eq 1; }
       - name: Check the shared test vectors
-        run: sum=$(sha256sum testdata/normalization-vectors.json) && test "${sum%% *}" = 026e563c8d0bc09b899a24963b977cb2aafe90b0ccbec919c57192d782136bea
+        run: sum=$(sha256sum testdata/normalization-vectors.json) && test "${sum%% *}" = abc7e71087f86b447fcd9f1592a76a3c5335553539071a0d37d05ee2d451a3f5
