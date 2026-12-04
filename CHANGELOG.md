@@ -2,6 +2,10 @@
 
 All notable changes will be documented here.
 
+## Unreleased
+
+- Requires Laravel Go `go.laravel.com v0.2.0` (was `v0.1.2`). No API change in this package.
+
 ## v0.1.3 - 2026-12-03
 
 - `Browser.Referrer`, sent as `referrer_url`, is now set only when the `Referer` is valid UTF-8 and
