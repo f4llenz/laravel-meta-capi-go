@@ -2,6 +2,10 @@
 
 All notable changes will be documented here.
 
+## Unreleased
+
+- Documentation only: the README says which version to use on Laravel Go `v0.1.2`.
+
 ## v0.1.5 - 2026-12-04
 
 - Documentation only: the README links the Rust package.
