@@ -2,6 +2,10 @@
 
 All notable changes will be documented here.
 
+## v0.1.5 - 2026-12-04
+
+- Documentation only: the README links the Rust package.
+
 ## v0.1.4 - 2026-12-04
 
 - Requires Laravel Go `go.laravel.com v0.2.0` (was `v0.1.2`). No API change in this package.
