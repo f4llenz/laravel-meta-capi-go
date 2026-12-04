@@ -75,7 +75,7 @@ func (capture) Handle(r *web.Request, next web.Next) *web.Response {
 	write := cfg.Enabled && out.domainOK && r.Method == http.MethodGet &&
 		strings.Contains(strings.Join(r.Header.Values("Accept"), ","), "text/html")
 
-	browser := Browser{IP: r.IP(), UserAgent: r.UserAgent(), FBC: out.fbc, URL: r.FullURL(), Referrer: r.Referer()}
+	browser := Browser{IP: r.IP(), UserAgent: r.UserAgent(), FBC: out.fbc, URL: r.FullURL(), Referrer: referrer(r.Referer())}
 	newFBP := slices.ContainsFunc(out.set, func(s setCookie) bool { return s.name == "_fbp" })
 	if !newFBP || write {
 		browser.FBP = out.fbp // a new ID the browser never receives matches nothing
@@ -146,8 +146,7 @@ func captureRule(in captureIn) captureOut {
 
 	click := firstParam(in.query, "fbclid")
 	if click == "" && in.referer != "" {
-		// Only a Referer a browser sends: an http or https URL with a host.
-		if u, err := url.Parse(in.referer); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+		if u, ok := webReferer(in.referer); ok {
 			click = firstParam(u.RawQuery, "fbclid")
 		}
 	}
@@ -160,6 +159,47 @@ func captureRule(in captureIn) captureOut {
 		out.set = append(out.set, setCookie{"_fbp", out.fbp})
 	}
 	return out
+}
+
+// webReferer parses a Referer that is an http or https URL with a host, the form a browser sends.
+// A browser keeps a % that starts no escape (/50%off), which url.Parse refuses, so such a % is
+// read as %25.
+func webReferer(referer string) (*url.URL, bool) {
+	var b strings.Builder
+	for i := 0; i < len(referer); i++ {
+		if referer[i] == '%' && !(i+2 < len(referer) && isHex(referer[i+1]) && isHex(referer[i+2])) {
+			b.WriteString("%25")
+		} else {
+			b.WriteByte(referer[i])
+		}
+	}
+	u, err := url.Parse(b.String())
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, false
+	}
+	return u, true
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
+
+// referrer returns the Referer to send as referrer_url: "" unless it is valid UTF-8 and an http or
+// https URL with a host. User info, which a browser never sends, is cut; the rest is kept as sent.
+func referrer(referer string) string {
+	u, ok := webReferer(referer)
+	if !ok || !utf8.ValidString(referer) {
+		return ""
+	}
+	if u.User == nil {
+		return referer
+	}
+	scheme, rest, _ := strings.Cut(referer, "://")
+	authority := len(rest)
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = i
+	}
+	return scheme + "://" + rest[strings.LastIndex(rest[:authority], "@")+1:]
 }
 
 // validCookie reports whether v is fb.<digits>.<digits>.<payload>, optionally followed by a

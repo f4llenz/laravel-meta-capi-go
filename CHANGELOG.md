@@ -2,6 +2,13 @@
 
 All notable changes will be documented here.
 
+## v0.1.3 - 2026-12-03
+
+- `Browser.Referrer`, sent as `referrer_url`, is now set only when the `Referer` is valid UTF-8 and
+  an `http` or `https` URL with a host. User info is cut; the query and fragment are kept.
+- The `_fbc` capture and `Browser.Referrer` accept a `Referer` with a `%` that starts no escape
+  (`/50%off`), which browsers send as it is; `url.Parse` refused it before.
+
 ## v0.1.2 - 2026-12-03
 
 - The `_fbc` capture reads a click ID from the `Referer` only when it is an `http` or `https` URL

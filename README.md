@@ -199,7 +199,9 @@ normalises numbers to E.164.
 ## Browser cookies
 
 The Pixel keeps its browser ID in `_fbp` and the last ad click in `_fbc`. A global middleware reads
-both cookies and the request's IP, user agent, URL and referrer. Handlers read them with
+both cookies and the request's IP, user agent, URL and referrer. The referrer is kept only when the
+`Referer` is an `http` or `https` URL with a host; user info is cut, and the query and fragment are
+kept. Handlers read them with
 `metacapi.BrowserOf(r)`, not with `r.Cookie`. The `web` group decrypts cookies and drops the
 Pixel's plain ones before a handler sees them.
 

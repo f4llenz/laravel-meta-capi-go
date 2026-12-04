@@ -448,6 +448,36 @@ func TestCaptureClientIP(t *testing.T) {
 	}
 }
 
+func TestCaptureReferrer(t *testing.T) {
+	t.Parallel()
+	client := browserApp(t, metacapi.New())
+	for referer, want := range map[string]string{
+		"https://ads.example/p?q=1#top":            "https://ads.example/p?q=1#top",
+		"http://ads.example/":                      "http://ads.example/",
+		"https://ads.example/50%off/foo%2zbar?x=1": "https://ads.example/50%off/foo%2zbar?x=1",
+		"https://user:secret@ads.example/x":        "https://ads.example/x",
+		"HTTPS://@[2001:db8::1]:8443/p%2f?q=%23#":  "HTTPS://[2001:db8::1]:8443/p%2f?q=%23#",
+		"https://u@ads.example?q=a@b":              "https://ads.example?q=a@b",
+		"/landing?fbclid=abc":                      "",
+		"www.example.com/x":                        "",
+		"mailto:a@example.com":                     "",
+		"ftp://ads.example/":                       "",
+		"https:///x":                               "",
+		"https://:443/x":                           "",
+		"https://ads.example/\xff":                 "",
+	} {
+		b, _ := seen(t, page(client).WithHeader("Referer", referer).Get("http://www.example.com/page"))
+		if b.Referrer != want {
+			t.Errorf("Referer %q: Referrer %q, want %q", referer, b.Referrer, want)
+		}
+	}
+	// A % that starts no escape does not stop the click ID capture either.
+	b, _ := seen(t, page(client).WithHeader("Referer", "https://ads.example/50%off?fbclid=abc").Get("http://www.example.com/page"))
+	if b.FBC != "fb.1.1700000000000.abc" {
+		t.Errorf("FBC %q from a Referer with a bare %%", b.FBC)
+	}
+}
+
 func TestBrowserValue(t *testing.T) {
 	t.Parallel()
 	b := metacapi.Browser{IP: "203.0.113.7", UserAgent: "Mozilla/5.0", FBP: "fb.1.2.3", FBC: "fb.1.2.abc", URL: "https://shop.example/p", Referrer: "https://ads.example/"}
