@@ -4,8 +4,8 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/f4llenz/laravel-meta-capi-go/ci.yml?branch=main&label=tests&style=flat-square)](https://github.com/f4llenz/laravel-meta-capi-go/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/f4llenz/laravel-meta-capi-go.svg)](https://pkg.go.dev/github.com/f4llenz/laravel-meta-capi-go)
 
-Send server events to the [Meta Conversions API](https://developers.facebook.com/docs/marketing-api/conversions-api)
-from a [Laravel Go](https://laravel.com/go) application. The package hashes customer data the way
+Send server events to the [Meta (Facebook) Conversions API](https://developers.facebook.com/docs/marketing-api/conversions-api)
+(CAPI) from a [Laravel Go](https://laravel.com/go) application. The package hashes customer data the way
 Meta's own server SDKs do, reads and writes the Pixel's `_fbp` and `_fbc` cookies, sends events in
 queued batches with retries, and has a fake for your tests.
 

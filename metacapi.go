@@ -1,4 +1,3 @@
-// Package metacapi sends events to the Meta Conversions API from a Laravel Go application.
 package metacapi
 
 import (

@@ -2,6 +2,11 @@
 
 All notable changes will be documented here.
 
+## v0.1.1 - 2026-12-03
+
+- Documentation only: a package overview in `doc.go`, and the README names the Meta (Facebook)
+  Conversions API (CAPI).
+
 ## v0.1.0 - 2026-12-03
 
 - First release, for Laravel Go `v0.1.2` and Graph API `v27.0`. `Send` posts events to the Meta
