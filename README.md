@@ -39,6 +39,9 @@ Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.2
 go get github.com/f4llenz/laravel-meta-capi-go
 ```
 
+On Laravel Go `v0.1.2`, use v0.1.3: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.3`. Later
+versions require `go.laravel.com v0.2.0`.
+
 The package name is `metacapi`. Install it in `bootstrap/app.go`:
 
 ```go
