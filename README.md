@@ -9,7 +9,9 @@ Send server events to the [Meta (Facebook) Conversions API](https://developers.f
 Meta's own server SDKs do, reads and writes the Pixel's `_fbp` and `_fbc` cookies, sends events in
 queued batches with retries, and has a fake for your tests.
 
-This is a v0 package, and so is Laravel Go: the API can change before v1.0.
+This is a v0 package, and so is Laravel Go: the API can change before v1.0. For Laravel Rust, see
+[laravel-meta-capi-rust](https://github.com/f4llenz/laravel-meta-capi-rust). Both packages pass the
+same normalisation test vectors.
 
 A purchase, queued from a handler:
 
@@ -36,6 +38,9 @@ Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.2
 ```sh
 go get github.com/f4llenz/laravel-meta-capi-go
 ```
+
+On Laravel Go `v0.1.2`, use v0.1.3: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.3`. Later
+versions require `go.laravel.com v0.2.0`.
 
 The package name is `metacapi`. Install it in `bootstrap/app.go`:
 
