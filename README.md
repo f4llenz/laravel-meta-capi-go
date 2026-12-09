@@ -33,14 +33,15 @@ if err := metacapi.Queue(r, e); err != nil {
 
 ## Installation
 
-Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.2.0`.
+Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.3.0`.
 
 ```sh
 go get github.com/f4llenz/laravel-meta-capi-go
 ```
 
-On Laravel Go `v0.1.2`, use v0.1.3: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.3`. Later
-versions require `go.laravel.com v0.2.0`.
+On Laravel Go `v0.1.2`, use v0.1.3: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.3`. On
+`v0.2.0`, use v0.1.5: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.5`. Later versions
+require `go.laravel.com v0.3.0`.
 
 The package name is `metacapi`. Install it in `bootstrap/app.go`:
 
