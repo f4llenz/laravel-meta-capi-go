@@ -4,7 +4,8 @@ All notable changes will be documented here.
 
 ## Unreleased
 
-- Documentation only: the README says which version to use on Laravel Go `v0.1.2`.
+- Requires Laravel Go `go.laravel.com v0.3.0` (was `v0.2.0`). No API change in this package.
+- Documentation only: the README says which version to use on Laravel Go `v0.1.2` and `v0.2.0`.
 
 ## v0.1.5 - 2026-12-04
 
