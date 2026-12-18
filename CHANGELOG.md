@@ -2,7 +2,7 @@
 
 All notable changes will be documented here.
 
-## Unreleased
+## v0.2.0 - 2026-12-18
 
 - Requires Laravel Go `go.laravel.com v0.4.0` (was `v0.2.0`). No API change in this package.
 - Requires `golang.org/x/net v0.64.0` (was `v0.63.0`), which fixes GO-2026-7051 and GO-2026-7052.
