@@ -3,7 +3,7 @@ module github.com/f4llenz/laravel-meta-capi-go
 go 1.27
 
 require (
-	go.laravel.com v0.4.0
+	go.laravel.com v0.5.0
 	golang.org/x/net v0.64.0
 	golang.org/x/text v0.44.0
 )
