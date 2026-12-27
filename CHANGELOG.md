@@ -2,6 +2,15 @@
 
 All notable changes will be documented here.
 
+## Unreleased
+
+- Requires Laravel Go `go.laravel.com v0.7.0` (was `v0.4.0`). No API change in this package. Laravel Go
+  v0.6.0 renamed `Middleware.Proxies` to `Middleware.TrustedProxies`: rename it in `bootstrap/app.go`
+  if you list your load balancer there.
+- Requires `golang.org/x/net v0.65.0` (was `v0.64.0`) and `golang.org/x/text v0.45.0` (was `v0.44.0`).
+- Documentation only: the README explains how `m.TrustedHeaders`, new in Laravel Go v0.6.0, changes the
+  captured IP address, page URL and cookie domain, and says which version to use on `v0.4.0`.
+
 ## v0.2.0 - 2026-12-18
 
 - Requires Laravel Go `go.laravel.com v0.4.0` (was `v0.2.0`). No API change in this package.
