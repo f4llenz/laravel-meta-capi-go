@@ -33,15 +33,16 @@ if err := metacapi.Queue(r, e); err != nil {
 
 ## Installation
 
-Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.4.0`.
+Requires Go 1.27 or newer. Built and tested with Laravel Go `go.laravel.com v0.7.0`.
 
 ```sh
 go get github.com/f4llenz/laravel-meta-capi-go
 ```
 
 On Laravel Go `v0.1.2`, use v0.1.3: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.3`. On
-`v0.2.0`, use v0.1.5: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.5`. Later versions
-require `go.laravel.com v0.4.0`.
+`v0.2.0`, use v0.1.5: `go get github.com/f4llenz/laravel-meta-capi-go@v0.1.5`. On `v0.4.0`, use
+v0.2.0: `go get github.com/f4llenz/laravel-meta-capi-go@v0.2.0`. Later versions require
+`go.laravel.com v0.7.0`.
 
 The package name is `metacapi`. Install it in `bootstrap/app.go`:
 
@@ -248,9 +249,24 @@ Middleware: func(m *laravel.Middleware, _ *config.Config) {
 
 A consent cookie that a `web` route sets is encrypted, and the function cannot read it.
 
-**Proxies.** `Browser.IP` comes from `r.IP()`. Behind a load balancer, list it in `m.Proxies`, or
-every event carries the proxy's address. Since Laravel Go v0.2.0, `"*"` trusts only the proxy that
-calls the application: behind more than one proxy, list each one by address or network.
+**Proxies.** `Browser.IP` comes from `r.IP()`. Behind a load balancer, list it in
+`m.TrustedProxies` (`m.Proxies` before Laravel Go v0.6.0), or every event carries the proxy's
+address. `"*"` trusts only the proxy that calls the application: behind more than one proxy, list
+each one by address or network. On Laravel Cloud, `"*"` is the default.
+
+Laravel accepts every `X-Forwarded-*` header from a trusted proxy unless you set
+`m.TrustedHeaders`. If you set it, include `X-Forwarded-For`, or every event carries the proxy's
+address again. Include `X-Forwarded-Proto` if the proxy calls the application over plain HTTP, or
+`Browser.URL` starts with `http://`. `X-Forwarded-Host` replaces the request's host, which
+`Browser.URL` and the cookies' default `Domain` come from. Leave it out if your proxy passes it on
+as the visitor sent it:
+
+```go
+Middleware: func(m *laravel.Middleware, _ *config.Config) {
+	m.TrustedProxies = []string{"10.0.0.0/8"}
+	m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+},
+```
 
 **Cached pages.** A page response that creates `_fbp` carries a `Set-Cookie` header. If a shared
 cache stores HTML pages, exclude such responses from the cache. `META_CAPI_CAPTURE=false` removes

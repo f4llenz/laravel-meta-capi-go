@@ -231,3 +231,14 @@ func Example_consent() {
 		},
 	}
 }
+
+// Behind a load balancer: trust its address, and only the forwarded headers it sets itself.
+func Example_proxies() {
+	_ = laravel.Options{
+		Packages: []laravel.Package{metacapi.New()},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			m.TrustedProxies = []string{"10.0.0.0/8"}
+			m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+		},
+	}
+}

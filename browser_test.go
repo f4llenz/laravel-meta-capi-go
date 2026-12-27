@@ -423,26 +423,40 @@ func TestCaptureOff(t *testing.T) {
 	}
 }
 
-func TestCaptureClientIP(t *testing.T) {
+func TestCaptureBehindProxy(t *testing.T) {
 	t.Parallel()
-	trusted := laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
-		options.Middleware = func(m *laravel.Middleware, _ *config.Config) { m.Proxies = []string{"10.0.0.1"} }
-	})
+	trust := func(headers ...string) laraveltest.Option {
+		return laraveltest.OptionFunc(func(_ testing.TB, options *laravel.Options) {
+			options.Middleware = func(m *laravel.Middleware, _ *config.Config) {
+				m.TrustedProxies = []string{"10.0.0.1"}
+				m.TrustedHeaders = headers
+			}
+		})
+	}
 	tests := []struct {
-		name string
-		with []laraveltest.Option
-		want string
+		name            string
+		with            []laraveltest.Option
+		ip, url, domain string
 	}{
-		{"untrusted peer", nil, "10.0.0.1"},
-		{"trusted proxy", []laraveltest.Option{trusted}, "203.0.113.9"},
+		{"untrusted peer", nil, "10.0.0.1", "http://www.example.com/page", "example.com"},
+		{"trusted proxy", []laraveltest.Option{trust()}, "203.0.113.9", "https://shop.example.org/page", "example.org"},
+		{"forwarded host left out", []laraveltest.Option{trust("X-Forwarded-For", "X-Forwarded-Proto")}, "203.0.113.9", "https://www.example.com/page", "example.com"},
+		{"forwarded address and scheme left out", []laraveltest.Option{trust("X-Forwarded-Host")}, "10.0.0.1", "http://shop.example.org/page", "example.org"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			client := browserApp(t, metacapi.New(), tc.with...)
-			res := page(client).WithIP("10.0.0.1").WithHeader("X-Forwarded-For", "203.0.113.9").Get("http://www.example.com/page")
-			if b, _ := seen(t, res); b.IP != tc.want {
-				t.Errorf("IP %q, want %q", b.IP, tc.want)
+			res := page(client).WithIP("10.0.0.1").
+				WithHeader("X-Forwarded-For", "203.0.113.9").
+				WithHeader("X-Forwarded-Proto", "https").
+				WithHeader("X-Forwarded-Host", "shop.example.org").
+				Get("http://www.example.com/page")
+			if b, _ := seen(t, res); b.IP != tc.ip || b.URL != tc.url {
+				t.Errorf("IP %q, URL %q, want %q, %q", b.IP, b.URL, tc.ip, tc.url)
+			}
+			if got := setCookies(res)["_fbp"]; !strings.Contains(got, "; Domain="+tc.domain+";") {
+				t.Errorf("Set-Cookie %q, want Domain=%s", got, tc.domain)
 			}
 		})
 	}
