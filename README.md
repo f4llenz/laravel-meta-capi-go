@@ -88,14 +88,18 @@ no account. Check the credentials with [`metacapi:test`](#the-metacapitest-comma
 | `META_CAPI_COOKIE_DOMAIN` | `CookieDomain` | the registrable domain | The `Domain` of the cookies the middleware writes. |
 | | `Consent` | | A function that says whether a request may be captured. |
 
-Change settings in code with a function given to `New`. It runs after the environment is read:
+Change settings in code with a function given to `New`. It runs after the environment is read. This
+example and the later ones that start with `laravel.Options` show only the fields they set: merge
+them into the options that `bootstrap/app.go` returns, and keep one `metacapi.New`.
 
 ```go
-metacapi.New(func(cfg *metacapi.Config) {
-	cfg.Queue = "meta"
-	cfg.Tries = 3
-	cfg.Backoff = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
-})
+laravel.Options{
+	Packages: []laravel.Package{metacapi.New(func(cfg *metacapi.Config) {
+		cfg.Queue = "meta"
+		cfg.Tries = 3
+		cfg.Backoff = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
+	})},
+}
 ```
 
 A wrong value stops the application at startup with a message that names the setting.
@@ -233,18 +237,22 @@ false, the request is not captured: no cookie is read or written, and `BrowserOf
 consent before you call them too.
 
 ```go
-metacapi.New(func(cfg *metacapi.Config) {
-	cfg.Consent = func(r *web.Request) bool { return r.CookieValue("consent") == "marketing" }
-})
+laravel.Options{
+	Packages: []laravel.Package{metacapi.New(func(cfg *metacapi.Config) {
+		cfg.Consent = func(r *web.Request) bool { return r.CookieValue("consent") == "marketing" }
+	})},
+}
 ```
 
 The function runs before sessions and before cookies are decrypted. It can read headers and plain
 cookies: one your cookie banner sets in JavaScript, or one listed in `EncryptCookies.Except`:
 
 ```go
-Middleware: func(m *laravel.Middleware, _ *config.Config) {
-	m.Web.Replace(middleware.EncryptCookies{Except: []string{"consent"}})
-},
+laravel.Options{
+	Middleware: func(m *laravel.Middleware, _ *config.Config) {
+		m.Web.Replace(middleware.EncryptCookies{Except: []string{"consent"}})
+	},
+}
 ```
 
 A consent cookie that a `web` route sets is encrypted, and the function cannot read it.
@@ -262,10 +270,12 @@ address again. Include `X-Forwarded-Proto` if the proxy calls the application ov
 as the visitor sent it:
 
 ```go
-Middleware: func(m *laravel.Middleware, _ *config.Config) {
-	m.TrustedProxies = []string{"10.0.0.0/8"}
-	m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
-},
+laravel.Options{
+	Middleware: func(m *laravel.Middleware, _ *config.Config) {
+		m.TrustedProxies = []string{"10.0.0.0/8"}
+		m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+	},
+}
 ```
 
 **Cached pages.** A page response that creates `_fbp` carries a `Set-Cookie` header. If a shared
@@ -351,27 +361,33 @@ Each answer is sorted by the first row that matches:
 | Order | Answer | Class | The queued job |
 | --- | --- | --- | --- |
 | 1 | HTTP 429, or code 4, 17, 32, 341, 613 or 80000–80014 | throttle | released for the longest of `Retry-After`, the backoff and one minute |
-| 2 | code 190, 102, 10, 200–299, 100 or 368 | permanent | fails at once |
-| 3 | `is_transient`, code 1 or 2, HTTP 5xx or 408 | retry | with `Retry-After`, released for the longer of it and the backoff; else retried with the backoff |
+| 2 | code 190, 102, 10, 200–299 or 100 | permanent | fails at once |
+| 3 | `is_transient`, code 1, 2 or 368, HTTP 5xx or 408 | retry | with `Retry-After`, released for the longer of it and the backoff; else retried with the backoff |
 | 4 | anything else | permanent | fails at once |
 
 `Throttled()` and `Retryable()` report the class. `RetryAfter` is the wait Meta asked for in its
-`Retry-After` header, given in seconds or as a date. Two rows are choices: code 368 ("temporarily blocked") fails at once, because
-a policy block does not lift during a job's retries; and 80000–80014 count as one family of rate
-limits.
+`Retry-After` header, given in seconds or as a date. Code 368 ("temporarily blocked for policies
+violations") is retried because Meta's
+[error table](https://developers.facebook.com/docs/graph-api/guides/error-handling) says to wait and
+retry. A block can outlast the job's tries; the job then fails with Meta's error. Codes 80000–80014
+count as one family of rate limits, which is this package's choice.
 
 A release waits at most one hour, even when Meta asks for more. The job then runs again and is
 released again if Meta still refuses. Releases count toward `Tries`. On the last try the job
 fails with Meta's error.
 
 **Delivery events.** The package dispatches `metacapi.Sent` after each request Meta accepts, and
-`metacapi.Failed` when a job fails for good or drops expired events. Both carry the event IDs and
-Meta's trace ID. Listen for them to record delivery per order:
+`metacapi.Failed` when a job fails for good or drops expired events. Both carry the event IDs and,
+when Meta gave one, its trace ID. Add a listener in `bootstrap/app.go` to record delivery per order:
 
 ```go
-laravel.Listen(func(ctx context.Context, e metacapi.Sent) error {
-	return orders.MarkTracked(ctx, e.EventIDs)
-})
+laravel.Options{
+	Listeners: []laravel.Listener{
+		laravel.Listen(func(ctx context.Context, e metacapi.Sent) error {
+			return orders.MarkTracked(ctx, e.EventIDs)
+		}),
+	},
+}
 ```
 
 A listener can run more than once for the same events, so make it idempotent. Its error never
