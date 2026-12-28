@@ -198,10 +198,11 @@ func TestClassification(t *testing.T) {
 		{"code 199 on a 500", code(500, 199), "retry"},
 		{"code 300 on a 500", code(500, 300), "retry"},
 		{"code 100", code(400, 100), "permanent"},
-		{"code 368 on a 500", code(500, 368), "permanent"},
 
 		{"code 1", code(400, 1), "retry"},
 		{"code 2", code(400, 2), "retry"},
+		{"code 368", code(400, 368), "retry"},
+		{"code 368 on a 500", code(500, 368), "retry"},
 		{"is_transient", body(400, map[string]any{"code": 3, "is_transient": true}), "retry"},
 		{"500", httpclienttest.Status(500), "retry"},
 		{"502", httpclienttest.Status(502), "retry"},
@@ -219,7 +220,6 @@ func TestClassification(t *testing.T) {
 		{"500 with code 190", code(500, 190), "permanent"},
 		{"500 with code 100", code(500, 100), "permanent"},
 		{"400 is_transient", body(400, map[string]any{"is_transient": true}), "retry"},
-		{"400 with code 368", code(400, 368), "permanent"},
 		{"503 with Retry-After", httpclienttest.Status(503).WithHeader("Retry-After", "30"), "retry"},
 	}
 	for _, tc := range tests {
@@ -316,6 +316,7 @@ func TestRetryAfter(t *testing.T) {
 		{"503 seconds", httpclienttest.Status(503), "120", 120 * time.Second},
 		{"500 seconds", httpclienttest.Status(500), "120", 120 * time.Second},
 		{"400 code 4", graphError(400, 4), "300", 300 * time.Second},
+		{"400 code 368", graphError(400, 368), "300", 300 * time.Second},
 		{"429 HTTP date", httpclienttest.Status(429), httpDate(90 * time.Second), 90 * time.Second},
 		{"400 code 4 HTTP date", graphError(400, 4), httpDate(time.Hour), time.Hour},
 		{"zero", httpclienttest.Status(429), "0", 0},

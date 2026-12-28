@@ -2,6 +2,15 @@
 
 All notable changes will be documented here.
 
+## Unreleased
+
+- Queued jobs now retry Meta error 368 ("temporarily blocked for policies violations") like Meta's
+  other temporary errors, with the usual `Retry-After` rules, because Meta's error table says to wait
+  and retry. Before, it failed the job at once. `GraphError.Retryable()` and `Failed.Retryable` are
+  now true for it.
+- Documentation only: the README examples for settings, consent, proxies and delivery events show the
+  `laravel.Options` field they belong in. The listener example did nothing when copied alone.
+
 ## v0.3.0 - 2026-12-27
 
 - Requires Laravel Go `go.laravel.com v0.7.0` (was `v0.4.0`). No API change in this package. Laravel Go

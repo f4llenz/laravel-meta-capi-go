@@ -63,6 +63,8 @@ func TestAttemptOutcomes(t *testing.T) {
 		{"throttled on the last attempt", graphError(400, 4), 5, queue.Failed, 0, true, true},
 		{"Retry-After with attempts left", httpclienttest.Status(503).WithHeader("Retry-After", "120"), 1, queue.Released, 2 * time.Minute, false, false},
 		{"Retry-After on the last attempt", httpclienttest.Status(503).WithHeader("Retry-After", "120"), 5, queue.Failed, 0, true, true},
+		{"code 368 with Retry-After", graphError(400, 368).WithHeader("Retry-After", "120"), 1, queue.Released, 2 * time.Minute, false, false},
+		{"code 368 without Retry-After", graphError(400, 368), 1, queue.Failed, 0, true, true},
 		{"5xx without Retry-After", httpclienttest.Status(500), 1, queue.Failed, 0, true, true},
 		{"408", httpclienttest.Status(408), 1, queue.Failed, 0, true, true},
 		{"is_transient", httpclienttest.JSON(map[string]any{"error": map[string]any{"is_transient": true, "code": 3}}).WithStatus(400), 1, queue.Failed, 0, true, true},

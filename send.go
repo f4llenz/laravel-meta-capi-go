@@ -221,9 +221,9 @@ func (e *GraphError) class() class {
 	switch code := e.Code; {
 	case e.Status == http.StatusTooManyRequests, code == 4, code == 17, code == 32, code == 341, code == 613, code >= 80000 && code <= 80014:
 		return classThrottle
-	case code == 190, code == 102, code == 10, code >= 200 && code <= 299, code == 100, code == 368:
+	case code == 190, code == 102, code == 10, code >= 200 && code <= 299, code == 100:
 		return classPermanent
-	case e.IsTransient, code == 1, code == 2, e.Status >= 500 && e.Status <= 599, e.Status == http.StatusRequestTimeout:
+	case e.IsTransient, code == 1, code == 2, code == 368, e.Status >= 500 && e.Status <= 599, e.Status == http.StatusRequestTimeout:
 		return classRetry
 	}
 	return classPermanent

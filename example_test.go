@@ -188,16 +188,19 @@ func ExampleSend() {
 
 // Listeners for the delivery events. Each may run more than once for the same events.
 func Example_listeners() {
-	_ = []laravel.Listener{
-		laravel.Listen(func(ctx context.Context, e metacapi.Sent) error {
-			slog.InfoContext(ctx, "Meta received events", "ids", e.EventIDs, "received", e.Received, "trace", e.TraceID, "queued", e.Queued)
-			return nil
-		}),
-		laravel.Listen(func(ctx context.Context, e metacapi.Failed) error {
-			slog.WarnContext(ctx, "events not delivered", "ids", e.EventIDs, "expired", e.Expired,
-				"status", e.Status, "code", e.Code, "subcode", e.Subcode, "retryable", e.Retryable, "trace", e.TraceID, "err", e.Error)
-			return nil
-		}),
+	_ = laravel.Options{
+		Packages: []laravel.Package{metacapi.New()},
+		Listeners: []laravel.Listener{
+			laravel.Listen(func(ctx context.Context, e metacapi.Sent) error {
+				slog.InfoContext(ctx, "Meta received events", "ids", e.EventIDs, "received", e.Received, "trace", e.TraceID, "queued", e.Queued)
+				return nil
+			}),
+			laravel.Listen(func(ctx context.Context, e metacapi.Failed) error {
+				slog.WarnContext(ctx, "events not delivered", "ids", e.EventIDs, "expired", e.Expired,
+					"status", e.Status, "code", e.Code, "subcode", e.Subcode, "retryable", e.Retryable, "trace", e.TraceID, "err", e.Error)
+				return nil
+			}),
+		},
 	}
 	_ = metacapi.ErrDisabled
 	_ = metacapi.ErrExpired
