@@ -2,7 +2,7 @@
 
 All notable changes will be documented here.
 
-## Unreleased
+## v0.3.1 - 2026-12-27
 
 - Queued jobs now retry Meta error 368 ("temporarily blocked for policies violations") like Meta's
   other temporary errors, with the usual `Retry-After` rules, because Meta's error table says to wait
